@@ -1,0 +1,318 @@
+import { useState, memo } from 'react';
+import { fetchEventSource } from '@microsoft/fetch-event-source';
+import ReactMarkdown from 'react-markdown';
+import { useAuthStore } from '../store/authStore';
+import axios from 'axios';
+import { Trash2, Edit2, RotateCcw, Bookmark, Pin } from 'lucide-react';
+import type { MessageRead } from '../types/message';
+
+// ── Shared helpers ──────────────────────────────────────────────────────────
+
+async function getFreshToken(): Promise<string> {
+  const token = useAuthStore.getState().accessToken;
+  if (!token) throw new Error('No token');
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]));
+    if (payload.exp * 1000 - Date.now() < 30_000) {
+      const res = await axios.post(
+        `${import.meta.env.VITE_API_URL}/api/auth/refresh`,
+        {},
+        { withCredentials: true },
+      );
+      useAuthStore.getState().setAccessToken(res.data.access_token);
+      return res.data.access_token;
+    }
+  } catch { /* keep current token */ }
+  return token;
+}
+
+const markdownComponents = {
+  p: ({ node, ...props }: any) => <p className="mb-3 last:mb-0" {...props} />,
+  em: ({ node, ...props }: any) => <em className="text-bronze/90 italic" {...props} />,
+  strong: ({ node, ...props }: any) => <strong className="font-bold text-bronze-light" {...props} />,
+  ul: ({ node, ...props }: any) => <ul className="list-disc pl-5 mb-3" {...props} />,
+  ol: ({ node, ...props }: any) => <ol className="list-decimal pl-5 mb-3" {...props} />,
+  li: ({ node, ...props }: any) => <li className="mb-1" {...props} />,
+  a: ({ node, ...props }: any) => <a className="text-bronze underline hover:text-bronze-light" {...props} />,
+  code: ({ node, inline, ...props }: any) =>
+    inline
+      ? <code className="bg-white/5 rounded px-1.5 py-0.5 font-mono text-sm" {...props} />
+      : <pre className="bg-white/5 p-3 rounded my-3 overflow-x-auto"><code className="font-mono text-sm" {...props} /></pre>,
+};
+
+// ── Props ────────────────────────────────────────────────────────────────────
+
+interface MessageBubbleProps {
+  msg: MessageRead;
+  index: number;
+  chatId: string;
+  characterName?: string;
+  characterAvatarUrl?: string;
+  personaName?: string;
+  personaAvatarUrl?: string;
+  isAnyStreaming: boolean;
+  onDelete: (msgId: string) => void;
+  onPin: (msgId: string, isPinned: boolean) => void;
+  onRemember: (content: string) => void;
+  onEdit: (msgId: string, content: string) => void;
+  onSaveEdit: (msgId: string, newContent: string) => void;
+  onActivateVariant: (msgId: string, variantId: string) => void;
+  onSwipeComplete: (msgId: string, updatedMsg: MessageRead) => void;
+  onSwipeStart: () => void;
+  onSwipeEnd: () => void;
+  onRefetch: () => void;
+}
+
+// ── Component ────────────────────────────────────────────────────────────────
+
+export const MessageBubble = memo(function MessageBubble({
+  msg,
+  index,
+  chatId,
+  characterName,
+  characterAvatarUrl,
+  personaName,
+  personaAvatarUrl,
+  isAnyStreaming,
+  onDelete,
+  onPin,
+  onRemember,
+  onEdit,
+  onSaveEdit,
+  onActivateVariant,
+  onSwipeComplete,
+  onSwipeStart,
+  onSwipeEnd,
+  onRefetch,
+}: MessageBubbleProps) {
+  // Swipe state lives HERE, isolated from ChatView
+  const [isSwiping, setIsSwiping] = useState(false);         // slide-out CSS animation
+  const [isInlineSwipe, setIsInlineSwipe] = useState(false); // streaming in-place
+  const [swipeContent, setSwipeContent] = useState('');
+
+  // Edit state also isolated per bubble
+  const [isEditing, setIsEditing] = useState(false);
+  const [editDraft, setEditDraft] = useState('');
+
+  const activeVariant = msg.variants?.find(v => v.is_active) || msg.variants?.[0];
+  const activeIndex = activeVariant
+    ? (msg.variants?.findIndex(v => v.id === activeVariant.id) ?? 0)
+    : 0;
+  const totalVariants = msg.variants?.length || 0;
+  const content = activeVariant?.content || '';
+
+  const handleSwipe = async () => {
+    if (isAnyStreaming) return;
+    onSwipeStart();
+
+    // Phase 1: slide-out
+    setIsSwiping(true);
+    await new Promise(r => setTimeout(r, 450));
+
+    // Phase 2: inline stream
+    setIsSwiping(false);
+    setIsInlineSwipe(true);
+    setSwipeContent('');
+    await new Promise(r => setTimeout(r, 800));
+
+    try {
+      const token = await getFreshToken();
+      await fetchEventSource(
+        `${import.meta.env.VITE_API_URL}/api/chats/${chatId}/messages/${msg.id}/swipe`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          onmessage(ev) {
+            const data = JSON.parse(ev.data);
+            if (data.type === 'chunk') {
+              setSwipeContent(prev => prev + data.content);
+            } else if (data.type === 'assistant_msg') {
+              onSwipeComplete(msg.id, data.message);
+              setSwipeContent('');
+              setIsInlineSwipe(false);
+            }
+          },
+          onclose() {
+            setIsInlineSwipe(false);
+            onSwipeEnd();
+            onRefetch();
+          },
+          onerror(err) {
+            console.error('Swipe SSE error:', err);
+            setIsInlineSwipe(false);
+            onSwipeEnd();
+            throw err;
+          },
+        },
+      );
+    } catch {
+      setIsInlineSwipe(false);
+      onSwipeEnd();
+    }
+  };
+
+  const handleStartEdit = () => {
+    setEditDraft(content);
+    setIsEditing(true);
+    onEdit(msg.id, content);
+  };
+
+  const handleSaveEdit = () => {
+    if (!editDraft.trim()) return;
+    onSaveEdit(msg.id, editDraft);
+    setIsEditing(false);
+  };
+
+  return (
+    <div
+      className="group max-w-7xl mx-auto px-6 py-3 relative"
+      style={{
+        transition: 'transform 400ms cubic-bezier(0.4, 0, 0.2, 1), opacity 400ms ease, height 150ms ease-out',
+        transform: isSwiping ? 'translateX(60px)' : 'translateX(0)',
+        opacity: isSwiping ? 0 : 1,
+        animation: !isSwiping && !isInlineSwipe ? 'slide-in-from-bottom 500ms ease both' : 'none',
+      }}
+    >
+      {/* Header row */}
+      <div className="flex justify-between items-center mb-2">
+        <div className="flex items-center gap-4">
+          <div className="w-10 h-10 rounded-full overflow-hidden bg-surface2 border border-white/10 shrink-0 shadow-glow-bronze-sm">
+            {msg.role === 'user' ? (
+              personaAvatarUrl ? (
+                <img
+                  src={personaAvatarUrl.startsWith('http') ? personaAvatarUrl : `${import.meta.env.VITE_API_URL}${personaAvatarUrl}`}
+                  alt={personaName}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-muted/30 font-display text-lg">
+                  {personaName?.charAt(0) || 'T'}
+                </div>
+              )
+            ) : (
+              characterAvatarUrl ? (
+                <img
+                  src={characterAvatarUrl.startsWith('http') ? characterAvatarUrl : `${import.meta.env.VITE_API_URL}${characterAvatarUrl}`}
+                  alt={characterName}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-muted/30 font-display text-lg">
+                  {characterName?.charAt(0) || 'A'}
+                </div>
+              )
+            )}
+          </div>
+          <span className="block font-mono text-base uppercase tracking-widest text-bronze-light">
+            {msg.role === 'user' ? (personaName || 'Tú') : (characterName || 'Assistant')}
+          </span>
+        </div>
+
+        {/* Hover Actions */}
+        <div className="flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+          <button
+            onClick={() => onPin(msg.id, !msg.is_pinned)}
+            className={`p-1 rounded ${msg.is_pinned ? 'text-bronze bg-bronze/10' : 'text-muted hover:text-bronze-light hover:bg-white/5'}`}
+            title={msg.is_pinned ? 'Desfijar' : 'Fijar en memoria'}
+          >
+            <Pin size={14} className={msg.is_pinned ? 'fill-current' : ''} />
+          </button>
+          <button
+            onClick={() => onRemember(content)}
+            className="p-1 text-muted hover:text-bronze-light hover:bg-white/5 rounded"
+            title="Recordar esto"
+          >
+            <Bookmark size={14} />
+          </button>
+          <button
+            onClick={handleStartEdit}
+            className="p-1 text-muted hover:text-bronze-light hover:bg-white/5 rounded"
+            title="Editar"
+          >
+            <Edit2 size={14} />
+          </button>
+          {msg.role === 'assistant' && (
+            <button
+              onClick={handleSwipe}
+              disabled={isAnyStreaming}
+              className="p-1 text-muted hover:text-bronze hover:bg-white/5 rounded disabled:opacity-30"
+              title="Generar otra respuesta"
+            >
+              <RotateCcw size={14} className={isSwiping ? 'animate-spin' : ''} />
+            </button>
+          )}
+          <button
+            onClick={() => onDelete(msg.id)}
+            className="p-1 text-muted hover:text-rust hover:bg-rust/10 rounded"
+            title="Eliminar"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      </div>
+
+      {/* Content area */}
+      {isInlineSwipe ? (
+        <div className="font-display text-[19px] leading-relaxed text-warm whitespace-pre-wrap transition-all duration-150 ease-out">
+          {swipeContent ? (
+            <>
+              <ReactMarkdown components={markdownComponents}>{swipeContent}</ReactMarkdown>
+              {!swipeContent.endsWith('\n') && (
+                <span className="inline-block w-[2px] h-4 bg-bronze ml-0.5 animate-pulse align-middle" />
+              )}
+            </>
+          ) : (
+            <span className="flex gap-1 items-center h-7">
+              <span className="w-1.5 h-1.5 rounded-full bg-bronze animate-pulse [animation-delay:0ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-bronze animate-pulse [animation-delay:150ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-bronze animate-pulse [animation-delay:300ms]" />
+            </span>
+          )}
+        </div>
+      ) : isEditing ? (
+        <div className="mt-2 space-y-2">
+          <textarea
+            value={editDraft}
+            onChange={e => setEditDraft(e.target.value)}
+            className="w-full bg-surface border border-white/10 rounded px-3 py-2 font-body text-sm text-warm focus:border-bronze focus:ring-1 focus:ring-bronze outline-none min-h-[100px] resize-y"
+          />
+          <div className="flex space-x-2 justify-end">
+            <button onClick={() => setIsEditing(false)} className="px-3 py-1.5 text-xs text-muted hover:text-warm">
+              Cancelar
+            </button>
+            <button
+              onClick={handleSaveEdit}
+              className="px-3 py-1.5 text-xs bg-bronze/20 text-bronze-light rounded hover:bg-bronze hover:text-base transition-colors"
+            >
+              Guardar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="font-display text-[19px] leading-relaxed text-warm whitespace-pre-wrap">
+          <ReactMarkdown components={markdownComponents}>{content}</ReactMarkdown>
+
+          {msg.role === 'assistant' && totalVariants > 1 && (
+            <div className="flex items-center gap-3 mt-4 text-xs font-mono text-muted/60 opacity-0 group-hover:opacity-100 transition-opacity">
+              <button
+                disabled={activeIndex === 0}
+                onClick={() => onActivateVariant(msg.id, msg.variants![activeIndex - 1].id)}
+                className="hover:text-bronze transition-colors disabled:opacity-30 disabled:hover:text-muted/60"
+              >
+                {'<'}
+              </button>
+              <span className="tracking-widest">{activeIndex + 1}/{totalVariants}</span>
+              <button
+                disabled={activeIndex === totalVariants - 1}
+                onClick={() => onActivateVariant(msg.id, msg.variants![activeIndex + 1].id)}
+                className="hover:text-bronze transition-colors disabled:opacity-30 disabled:hover:text-muted/60"
+              >
+                {'>'}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+});

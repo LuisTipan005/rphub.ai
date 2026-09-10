@@ -1,0 +1,73 @@
+import uuid
+from fastapi import APIRouter, Depends
+from sqlmodel import Session
+
+from app.db.postgres import get_session
+from app.core.security import get_current_user
+from app.models.user import User
+from app.schemas.persona_schema import PersonaCreate, PersonaRead, PersonaUpdate
+from app.services import persona_service
+
+router = APIRouter(tags=["Personas"])
+
+@router.post("/", response_model=PersonaRead, status_code=201)
+def create_persona(
+    persona_in: PersonaCreate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    return persona_service.create_persona(session, current_user.id, persona_in)
+
+@router.get("/", response_model=list[PersonaRead])
+def get_personas(
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    return persona_service.get_personas_by_user(session, current_user.id)
+
+@router.get("/{persona_id}", response_model=PersonaRead)
+def get_persona(
+    persona_id: uuid.UUID,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    return persona_service.get_persona(session, current_user.id, persona_id)
+
+from fastapi import UploadFile, File
+
+@router.patch("/{persona_id}", response_model=PersonaRead)
+def update_persona(
+    persona_id: uuid.UUID,
+    persona_in: PersonaUpdate,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    return persona_service.update_persona(session, current_user.id, persona_id, persona_in)
+
+from app.core.file_utils import save_upload_file
+
+@router.post("/{persona_id}/avatar", response_model=PersonaRead)
+async def upload_avatar(
+    persona_id: uuid.UUID,
+    file: UploadFile = File(...),
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    # Verificamos que la persona exista y sea tuya ANTES de guardar el archivo en disco
+    persona_service.get_persona(session, current_user.id, persona_id)
+    
+    # Guardamos el archivo físicamente
+    file_url = await save_upload_file(file, "personas", persona_id)
+    
+    # Actualizamos la URL en la base de datos
+    update_data = PersonaUpdate(avatar_url=file_url)
+    return persona_service.update_persona(session, current_user.id, persona_id, update_data)
+
+@router.delete("/{persona_id}")
+def delete_persona(
+    persona_id: uuid.UUID,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    persona_service.delete_persona(session, current_user.id, persona_id)
+    return {"message": "Persona eliminada exitosamente"}

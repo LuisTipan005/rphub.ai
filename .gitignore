@@ -1,0 +1,31 @@
+# Secretos y variables de entorno
+.env
+*.env
+backend/.env
+frontend/.env
+
+# Python y compilados
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+
+# Logs y depuración
+*.log
+backend/*.txt
+debug_*.txt
+
+# Base de datos vectorial y almacenamiento local
+backend/chroma_data/
+*.sqlite3
+*.db
+
+# Node / Frontend
+node_modules/
+dist/
+
+# Obsidian local
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/cache/

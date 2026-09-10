@@ -1,0 +1,48 @@
+import uuid
+from datetime import datetime
+from typing import Optional, List
+from pydantic import BaseModel
+from app.schemas.tag_schema import TagRead
+
+class CharacterCreate(BaseModel):
+    name: str
+    avatar_url: Optional[str] = None
+    short_description: Optional[str] = None
+    description: Optional[str] = None
+    personality: Optional[str] = None
+    scenario: Optional[str] = None
+    first_message: Optional[str] = None
+    example_dialogue: Optional[str] = None
+    visibility: str = "private"
+    tag_ids: List[uuid.UUID] = []
+
+class CharacterRead(BaseModel):
+    id: uuid.UUID
+    user_id: uuid.UUID
+    name: str
+    avatar_url: Optional[str]
+    short_description: Optional[str]
+    description: Optional[str]
+    personality: Optional[str]
+    scenario: Optional[str]
+    first_message: Optional[str]
+    example_dialogue: Optional[str]
+    visibility: str
+    created_at: datetime
+    updated_at: datetime
+    tags: List["TagRead"] = []
+    
+    class Config:
+        from_attributes = True
+
+class CharacterUpdate(BaseModel):
+    name: Optional[str] = None
+    avatar_url: Optional[str] = None
+    short_description: Optional[str] = None
+    description: Optional[str] = None
+    personality: Optional[str] = None
+    scenario: Optional[str] = None
+    first_message: Optional[str] = None
+    example_dialogue: Optional[str] = None
+    visibility: Optional[str] = None
+    tag_ids: Optional[List[uuid.UUID]] = None

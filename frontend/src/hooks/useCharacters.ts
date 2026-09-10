@@ -1,0 +1,109 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { client } from "../lib/api/client";
+import type { CharacterRead, CharacterCreate, CharacterUpdate } from "../types/character";
+
+export const useCharacters = () => {
+  return useQuery<CharacterRead[]>({
+    queryKey: ["characters"],
+    queryFn: async () => {
+      const res = await client.get("/characters/");
+      return res.data;
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+};
+
+export const useCreateCharacter = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (data: CharacterCreate) => {
+      const res = await client.post("/characters/", data);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["characters"] });
+    },
+  });
+};
+
+export const useUpdateCharacter = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: CharacterUpdate }) => {
+      const res = await client.patch(`/characters/${id}`, data);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["characters"] });
+    },
+  });
+};
+
+export const useDeleteCharacter = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const res = await client.delete(`/characters/${id}`);
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["characters"] });
+    },
+  });
+};
+
+export const useUploadCharacterAvatar = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, file }: { id: string; file: File }) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await client.post(`/characters/${id}/avatar`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["characters"] });
+    },
+  });
+};
+
+// --- Lorebook association ---
+
+export const useCharacterLorebooks = (characterId: string | undefined) => {
+  return useQuery({
+    queryKey: ["characters", characterId, "lorebooks"],
+    queryFn: async () => {
+      const res = await client.get(`/characters/${characterId}/lorebooks`);
+      return res.data as import("../types/lorebook").LorebookRead[];
+    },
+    enabled: !!characterId,
+  });
+};
+
+export const useLinkCharacterLorebook = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ characterId, lorebookId }: { characterId: string; lorebookId: string }) => {
+      const res = await client.post(`/characters/${characterId}/lorebooks/${lorebookId}`);
+      return res.data;
+    },
+    onSuccess: (_, { characterId }) => {
+      queryClient.invalidateQueries({ queryKey: ["characters", characterId, "lorebooks"] });
+    },
+  });
+};
+
+export const useUnlinkCharacterLorebook = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ characterId, lorebookId }: { characterId: string; lorebookId: string }) => {
+      const res = await client.delete(`/characters/${characterId}/lorebooks/${lorebookId}`);
+      return res.data;
+    },
+    onSuccess: (_, { characterId }) => {
+      queryClient.invalidateQueries({ queryKey: ["characters", characterId, "lorebooks"] });
+    },
+  });
+};

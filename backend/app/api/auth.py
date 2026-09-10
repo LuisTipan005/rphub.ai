@@ -1,0 +1,96 @@
+from fastapi import APIRouter, Depends, Response, Cookie
+from sqlmodel import Session
+from pydantic import BaseModel
+
+from app.db.postgres import get_session
+from app.schemas.user_schema import UserCreate, UserRead
+from app.services import auth_service
+from app.repositories import user_repository
+from app.core.exceptions import AppException, InvalidRefreshTokenException
+
+router = APIRouter(tags=["Auth"])
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+@router.post("/register", response_model=UserRead)
+def register(user_in: UserCreate, session: Session = Depends(get_session)):
+    # Validamos duplicados primero
+    if user_repository.get_user_by_email(session, user_in.email):
+        raise AppException(400, "EMAIL_EXISTS", "El correo electrónico ya está registrado.")
+    if user_repository.get_user_by_username(session, user_in.username):
+        raise AppException(400, "USERNAME_EXISTS", "El nombre de usuario ya está registrado.")
+        
+    user = auth_service.register_user(session, user_create=user_in)
+    return user
+
+@router.post("/login")
+def login(login_req: LoginRequest, response: Response, session: Session = Depends(get_session)):
+    # Pasamos un device_info estático por ahora
+    access_token, refresh_token = auth_service.login(
+        session=session, 
+        email=login_req.email, 
+        password=login_req.password, 
+        device_info="web_browser"
+    )
+    
+    # La cookie HttpOnly es vital para el refresh_token
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        max_age=7 * 24 * 60 * 60,  # 7 días en segundos
+        samesite="lax",
+        secure=False  # TODO: Cambiar a True en producción con HTTPS
+    )
+    
+    return {"access_token": access_token, "token_type": "bearer"}
+
+@router.post("/refresh")
+def refresh(response: Response, refresh_token: str | None = Cookie(default=None), session: Session = Depends(get_session)):
+    if not refresh_token:
+        raise InvalidRefreshTokenException()
+        
+    access_token = auth_service.refresh_access_token(session, refresh_token)
+    return {"access_token": access_token, "token_type": "bearer"}
+
+@router.post("/logout")
+def logout(response: Response, refresh_token: str | None = Cookie(default=None), session: Session = Depends(get_session)):
+    if refresh_token:
+        auth_service.logout(session, refresh_token)
+    response.delete_cookie("refresh_token")
+    return {"message": "Sesión cerrada exitosamente"}
+
+from app.core.security import get_current_user, get_current_session_id
+from app.models.user import User
+from app.schemas.user_schema import SessionRead
+import uuid
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str
+
+@router.patch("/change-password")
+def change_password_endpoint(
+    data: PasswordChange,
+    current_user: User = Depends(get_current_user),
+    current_session_id: uuid.UUID = Depends(get_current_session_id),
+    session: Session = Depends(get_session),
+):
+    auth_service.change_password(session, current_user, data.current_password, data.new_password, current_session_id)
+    return {"message": "Password actualizado correctamente."}
+
+@router.get("/sessions", response_model=list[SessionRead])
+def get_sessions(session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    return auth_service.get_active_sessions(session, current_user.id)
+
+@router.delete("/sessions")
+def delete_all_sessions(session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    auth_service.revoke_all_sessions(session, current_user.id)
+    return {"message": "Todas las sesiones han sido revocadas"}
+
+@router.delete("/sessions/{session_id}")
+def delete_session(session_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    auth_service.revoke_session_by_id(session, current_user.id, session_id)
+    return {"message": "Sesión revocada exitosamente"}

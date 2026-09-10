@@ -1,0 +1,52 @@
+import uuid
+from fastapi import APIRouter, Depends
+from sqlmodel import Session
+
+from app.db.postgres import get_session
+from app.core.security import get_current_user
+from app.models.user import User
+from app.schemas.lorebook_schema import LorebookCreate, LorebookRead, LorebookUpdate
+from app.schemas.lorebook_entry_schema import LorebookEntryCreate, LorebookEntryRead, LorebookEntryUpdate
+from app.services import lorebook_service
+
+router = APIRouter(tags=["Lorebooks"])
+
+@router.get("/", response_model=list[LorebookRead])
+def get_lorebooks(session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    return lorebook_service.get_lorebooks(session, current_user.id)
+
+@router.post("/", response_model=LorebookRead, status_code=201)
+def create_lorebook(lb_in: LorebookCreate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    return lorebook_service.create_lorebook(session, current_user.id, lb_in)
+
+@router.patch("/{lorebook_id}", response_model=LorebookRead)
+def update_lorebook(lorebook_id: uuid.UUID, lb_in: LorebookUpdate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    return lorebook_service.update_lorebook(session, current_user.id, lorebook_id, lb_in)
+
+@router.delete("/{lorebook_id}")
+def delete_lorebook(lorebook_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    lorebook_service.delete_lorebook(session, current_user.id, lorebook_id)
+    return {"message": "Lorebook eliminado exitosamente"}
+
+@router.get("/{lorebook_id}/entries", response_model=list[LorebookEntryRead])
+def get_lorebook_entries(lorebook_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    return lorebook_service.get_lorebook_entries(session, current_user.id, lorebook_id)
+
+@router.post("/{lorebook_id}/entries", response_model=LorebookEntryRead, status_code=201)
+def create_lorebook_entry(lorebook_id: uuid.UUID, entry_in: LorebookEntryCreate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    return lorebook_service.create_lorebook_entry(session, current_user.id, lorebook_id, entry_in)
+
+@router.patch("/{lorebook_id}/entries/{entry_id}", response_model=LorebookEntryRead)
+def update_lorebook_entry(lorebook_id: uuid.UUID, entry_id: uuid.UUID, entry_in: LorebookEntryUpdate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    return lorebook_service.update_lorebook_entry(session, current_user.id, lorebook_id, entry_id, entry_in)
+
+@router.delete("/{lorebook_id}/entries/{entry_id}")
+def delete_lorebook_entry(lorebook_id: uuid.UUID, entry_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    lorebook_service.delete_lorebook_entry(session, current_user.id, lorebook_id, entry_id)
+    return {"message": "Entrada eliminada exitosamente de Postgres y ChromaDB"}
+
+from app.schemas.character_schema import CharacterRead
+
+@router.get("/{lorebook_id}/characters", response_model=list[CharacterRead])
+def get_lorebook_characters(lorebook_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    return lorebook_service.get_characters(session, current_user.id, lorebook_id)
