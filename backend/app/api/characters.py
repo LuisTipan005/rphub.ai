@@ -1,0 +1,60 @@
+import uuid
+from fastapi import APIRouter, Depends, UploadFile, File
+from sqlmodel import Session
+
+from app.db.postgres import get_session
+from app.core.security import get_current_user
+from app.models.user import User
+from app.schemas.character_schema import CharacterCreate, CharacterRead, CharacterUpdate
+from app.services import character_service
+from app.core.file_utils import save_upload_file
+from app.core.exceptions import AppException
+
+router = APIRouter(tags=["Characters"])
+
+@router.get("/", response_model=list[CharacterRead])
+def get_characters(session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    return character_service.get_characters(session, current_user.id)
+
+@router.post("/", response_model=CharacterRead, status_code=201)
+def create_character(char_in: CharacterCreate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    return character_service.create_character(session, current_user.id, char_in)
+
+@router.get("/{character_id}", response_model=CharacterRead)
+def get_character(character_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    return character_service.get_character(session, current_user.id, character_id)
+
+@router.patch("/{character_id}", response_model=CharacterRead)
+def update_character(character_id: uuid.UUID, char_in: CharacterUpdate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    return character_service.update_character(session, current_user.id, character_id, char_in)
+
+@router.delete("/{character_id}")
+def delete_character(character_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    character_service.delete_character(session, current_user.id, character_id)
+    return {"message": "Personaje eliminado exitosamente"}
+
+@router.post("/{character_id}/avatar", response_model=CharacterRead)
+async def upload_avatar(character_id: uuid.UUID, file: UploadFile = File(...), session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    char = character_service.get_character(session, current_user.id, character_id)
+    if char.user_id != current_user.id:
+        raise AppException(403, "FORBIDDEN", "Solo el autor puede editar el avatar")
+        
+    file_url = await save_upload_file(file, "characters", character_id)
+    update_data = CharacterUpdate(avatar_url=file_url)
+    return character_service.update_character(session, current_user.id, character_id, update_data)
+
+from app.schemas.lorebook_schema import LorebookRead
+
+@router.get("/{character_id}/lorebooks", response_model=list[LorebookRead])
+def get_character_lorebooks(character_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    return character_service.get_lorebooks(session, current_user.id, character_id)
+
+@router.post("/{character_id}/lorebooks/{lorebook_id}")
+def link_character_lorebook(character_id: uuid.UUID, lorebook_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    character_service.link_lorebook(session, current_user.id, character_id, lorebook_id)
+    return {"message": "Lorebook vinculado exitosamente al personaje"}
+
+@router.delete("/{character_id}/lorebooks/{lorebook_id}")
+def unlink_character_lorebook(character_id: uuid.UUID, lorebook_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    character_service.unlink_lorebook(session, current_user.id, character_id, lorebook_id)
+    return {"message": "Lorebook desvinculado exitosamente del personaje"}

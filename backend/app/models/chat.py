@@ -1,0 +1,51 @@
+from datetime import datetime, timezone
+from typing import List, Optional, TYPE_CHECKING
+import uuid
+
+from sqlmodel import SQLModel, Field, Relationship
+
+if TYPE_CHECKING:
+    from .user import User
+    from .persona import Persona
+    from .character import Character
+    from .chat_lorebook import ChatLorebook
+    from .message import Message
+    from .memory import Memory
+    from .scenario import Scenario
+
+class Chat(SQLModel, table=True):
+    __tablename__ = "chats"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
+    persona_id: uuid.UUID = Field(foreign_key="personas.id", index=True)
+    character_id: uuid.UUID = Field(foreign_key="characters.id", index=True)
+    
+    model: str = Field(default="deepseek/deepseek-chat")
+    temperature: float = Field(default=1.0)
+    is_archived: bool = Field(default=False)
+    context_summary: Optional[str] = Field(default=None)
+    
+    scenario_id: Optional[uuid.UUID] = Field(default=None, foreign_key="scenarios.id", index=True)
+    current_objective: Optional[str] = Field(default=None)
+    
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    user: Optional["User"] = Relationship(back_populates="chats")
+    persona: Optional["Persona"] = Relationship(back_populates="chats")
+    character: Optional["Character"] = Relationship(back_populates="chats")
+    scenario: Optional["Scenario"] = Relationship(back_populates="chats")
+    
+    chat_lorebooks: List["ChatLorebook"] = Relationship(
+        back_populates="chat", 
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )
+    messages: List["Message"] = Relationship(
+        back_populates="chat", 
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )
+    memories: List["Memory"] = Relationship(
+        back_populates="chat", 
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )

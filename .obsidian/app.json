@@ -1,0 +1,11 @@
+{
+  "userIgnoreFilters": [
+    "alembic/",
+    "alembic/versions/",
+    "alembic/__pycache__/",
+    "alembic/versions/"
+  ],
+  "useMarkdownLinks": true,
+  "attachmentFolderPath": "assets/",
+  "newLinkFormat": "relative"
+}

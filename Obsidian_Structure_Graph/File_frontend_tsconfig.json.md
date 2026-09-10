@@ -1,0 +1,5 @@
+# tsconfig.json
+
+- **Directory:** [[Dir_frontend]]
+
+#type/frontend
