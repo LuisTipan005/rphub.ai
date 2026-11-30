@@ -81,6 +81,7 @@ Qué cubren:
 - [`test_auth.py`](backend/tests/test_auth.py): registro, login, refresh, logout y revocación de sesiones. Un token deja de valer en cuanto se revoca su sesión.
 - [`test_access_control.py`](backend/tests/test_access_control.py): un usuario no puede leer variantes de mensajes ajenos. Comprueba la regla de los lorebooks (propio o no privado) al vincularlos a personajes, chats y escenarios, y que un lorebook que pasa a privado deja de llegar al prompt.
 - [`test_lorebook_visibility.py`](backend/tests/test_lorebook_visibility.py): publicar y despublicar lorebooks. Solo el dueño puede cambiar la visibilidad. Los públicos de otros usuarios aparecen en el listado, y los privados y ocultos no.
+- [`test_rate_limit.py`](backend/tests/test_rate_limit.py): límites de login y registro por IP, y límite del LLM por usuario, compartido entre mensajes, swipe, posts y comentarios. Comprueba también el `429` con `Retry-After`.
 - [`test_streaming.py`](backend/tests/test_streaming.py): envío y swipe por SSE, errores del LLM y desconexión del cliente. Verifica que no se retiene ninguna conexión a la base de datos mientras responde el LLM.
 - [`test_security_unit.py`](backend/tests/test_security_unit.py): hashing con Argon2, JWT y relaciones del ORM.
 
@@ -97,6 +98,11 @@ Todas las variables del backend están en [`backend/.env.example`](backend/.env.
 | `OPENROUTER_API_KEY` | ✅ | API key de OpenRouter. |
 | `CORS_ALLOWED_ORIGINS` | | Orígenes del frontend separados por comas. Vacía por defecto. |
 | `REFRESH_COOKIE_SECURE` | | `true` por defecto. |
+| `RATE_LIMIT_ENABLED` | | `true` por defecto. Ver la sección "Límites de peticiones". |
+| `LOGIN_RATE_LIMIT_PER_MINUTE` | | `5` por defecto. Por IP. |
+| `REGISTER_RATE_LIMIT_PER_HOUR` | | `5` por defecto. Por IP. |
+| `LLM_RATE_LIMIT_PER_MINUTE` | | `20` por defecto. Por usuario. |
+| `LLM_RATE_LIMIT_PER_DAY` | | `500` por defecto. Por usuario. |
 | `SQL_ECHO` | | `false` por defecto. |
 | `LLM_DEBUG_LOG` | | `false` por defecto. |
 
@@ -106,6 +112,15 @@ Todas las variables del backend están en [`backend/.env.example`](backend/.env.
 - `CORS_ALLOWED_ORIGINS` es una lista de orígenes del frontend separados por comas, con esquema y puerto cuando corresponda. Si queda vacía, ningún origen externo queda autorizado mediante CORS. Escribe los orígenes explícitamente y sin barra final. El valor `*` no está permitido.
 
 La cookie usa `SameSite=Lax`. Hospeda el frontend y la API en el mismo sitio para que el navegador envíe la cookie en las peticiones de renovación. En local, eso significa usar el mismo host en el navegador y en `VITE_API_URL`: `localhost` con `localhost`, no mezclado con `127.0.0.1`. En producción, usa HTTPS.
+
+### Límites de peticiones
+
+Cuando se supera un límite, la API responde `429` con la cabecera `Retry-After`. El frontend muestra el mensaje al usuario.
+
+- **Login y registro:** se cuentan por IP, para frenar ataques de fuerza bruta y la creación masiva de cuentas.
+- **LLM:** se cuenta por usuario. Enviar mensajes, hacer swipe, generar posts y responder comentarios comparten el mismo límite, porque cada llamada gasta saldo de OpenRouter.
+
+Los contadores viven en la memoria del proceso. Con varios workers de uvicorn, cada uno lleva su propia cuenta; para escalar, habría que moverlos a Redis. Detrás de un proxy, arranca uvicorn con `--proxy-headers` para que vea la IP real del cliente.
 
 ### Depuración
 
