@@ -1,5 +1,6 @@
 import uuid
-from sqlmodel import Session
+from sqlmodel import Session, select
+from app.models.character import VisibilityEnum
 from app.models.lorebook import Lorebook
 from app.models.lorebook_entry import LorebookEntry
 from app.schemas.lorebook_schema import LorebookCreate, LorebookUpdate
@@ -7,8 +8,16 @@ from app.schemas.lorebook_entry_schema import LorebookEntryCreate, LorebookEntry
 from app.repositories import lorebook_repository, chroma_repository
 from app.core.exceptions import AppException
 
-def get_lorebooks(session: Session, user_id: uuid.UUID) -> list:
-    lbs = lorebook_repository.get_lorebooks_by_user(session, user_id)
+def get_lorebooks(session: Session, user_id: uuid.UUID, include_public: bool = False) -> list:
+    """Los lorebooks del usuario; con include_public, también los públicos de otros usuarios
+    (los no listados nunca aparecen en listados: solo se usan si se conoce el id)."""
+    if include_public:
+        statement = select(Lorebook).where(
+            (Lorebook.user_id == user_id) | (Lorebook.visibility == VisibilityEnum.public)
+        ).order_by(Lorebook.name)
+        lbs = list(session.exec(statement).all())
+    else:
+        lbs = lorebook_repository.get_lorebooks_by_user(session, user_id)
     result = []
     from app.schemas.lorebook_schema import LorebookRead
     for lb in lbs:
@@ -29,10 +38,34 @@ def get_lorebook(session: Session, current_user_id: uuid.UUID, lorebook_id: uuid
         raise AppException(403, "FORBIDDEN", "No tienes acceso a este Lorebook")
     return lb
 
+def can_use_lorebook(lb: Lorebook, user_id: uuid.UUID) -> bool:
+    """Un lorebook se puede usar (vincular / inyectar en el prompt) si es tuyo o si no es privado."""
+    return lb.user_id == user_id or lb.visibility != VisibilityEnum.private
+
+def get_usable_lorebook(session: Session, current_user_id: uuid.UUID, lorebook_id: uuid.UUID) -> Lorebook:
+    """Para vincular: permite lorebooks propios o públicos/no listados. Editar/borrar sigue usando get_lorebook (solo dueño)."""
+    lb = lorebook_repository.get_lorebook_by_id(session, lorebook_id)
+    if not lb or not can_use_lorebook(lb, current_user_id):
+        # 404 en ambos casos para no revelar que existe un lorebook privado ajeno
+        raise AppException(404, "LOREBOOK_NOT_FOUND", "Lorebook no encontrado")
+    return lb
+
+def filter_usable_lorebook_ids(session: Session, user_id: uuid.UUID, lorebook_ids: list[uuid.UUID]) -> list[uuid.UUID]:
+    """Descarta los lorebooks ajenos que su dueño volvió privados (se ignoran al montar el prompt)."""
+    if not lorebook_ids:
+        return []
+    statement = select(Lorebook.id).where(
+        Lorebook.id.in_(lorebook_ids),
+        (Lorebook.user_id == user_id) | (Lorebook.visibility != VisibilityEnum.private),
+    )
+    return list(session.exec(statement).all())
+
 def update_lorebook(session: Session, current_user_id: uuid.UUID, lorebook_id: uuid.UUID, lb_in: LorebookUpdate) -> Lorebook:
     lb = get_lorebook(session, current_user_id, lorebook_id)
     update_data = lb_in.model_dump(exclude_unset=True)
     for key, value in update_data.items():
+        if value is None and key in {"name", "visibility"}:
+            continue  # columnas obligatorias: un null explícito no las borra
         setattr(lb, key, value)
     return lorebook_repository.update_lorebook(session, lb)
 

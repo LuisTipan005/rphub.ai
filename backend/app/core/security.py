@@ -34,6 +34,7 @@ from app.db.postgres import get_session
 from app.core.exceptions import AppException
 from app.repositories import user_repository
 from app.models.user import User
+from app.models.session import UserSession
 
 security = HTTPBearer()
 
@@ -45,7 +46,17 @@ def get_current_user(
     payload = decode_access_token(token)
     if not payload:
         raise AppException(401, "INVALID_TOKEN", "Token inválido o expirado.")
-        
+
+    # El access token solo es válido mientras su sesión siga activa en la base de datos.
+    user_session = session.get(UserSession, payload["session_id"])
+    if not user_session or user_session.user_id != payload["user_id"] or user_session.is_revoked:
+        raise AppException(401, "SESSION_REVOKED", "La sesión fue cerrada o revocada.")
+    expires_at = user_session.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < datetime.now(timezone.utc):
+        raise AppException(401, "SESSION_EXPIRED", "La sesión expiró.")
+
     user = user_repository.get_user_by_id(session, payload["user_id"])
     if not user:
         raise AppException(404, "USER_NOT_FOUND", "Usuario no encontrado.")
