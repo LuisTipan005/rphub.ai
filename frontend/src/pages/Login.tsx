@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import axios from 'axios';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { client } from '../lib/api/client';
 import { useAuthStore } from '../store/authStore';
@@ -319,8 +320,17 @@ function AuthModal({ mode, onClose, onSwitchMode }: { mode: 'login'|'register', 
         useAuthStore.getState().setStatus('authenticated');
         navigate('/characters');
       }
-    } catch {
-      setError(mode === 'login' ? 'Credenciales inválidas o error en el servidor.' : 'Error al registrar la cuenta.');
+    } catch (err) {
+      // 429 (rate limiting) y errores conocidos: mostrar el mensaje del servidor
+      const serverMessage = axios.isAxiosError(err) ? err.response?.data?.error?.message : undefined;
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+      if (status === 429 && serverMessage) {
+        setError(serverMessage);
+      } else if (mode === 'register' && serverMessage) {
+        setError(serverMessage); // p. ej. "El correo electrónico ya está registrado."
+      } else {
+        setError(mode === 'login' ? 'Credenciales inválidas o error en el servidor.' : 'Error al registrar la cuenta.');
+      }
     } finally {
       setLoading(false);
     }

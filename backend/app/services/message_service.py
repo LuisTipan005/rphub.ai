@@ -346,6 +346,9 @@ def _save_generation(job: GenerationJob, content: str, status: VariantStatusEnum
             message_variant_repository.enforce_variant_limit(session, job.message_id)
 
 
+GENERIC_LLM_ERROR = "No se pudo generar la respuesta. Inténtalo de nuevo."
+
+
 def stream_generation(job: GenerationJob):
     """SSE generator shared by send and swipe. Holds no DB connection while the LLM streams."""
     if job.user_message:
@@ -364,8 +367,9 @@ def stream_generation(job: GenerationJob):
                 total_tokens = tokens
         content, status = full_text, VariantStatusEnum.completed
     except Exception as e:
+        # El detalle técnico (status, texto de OpenRouter...) va solo al log.
         logger.exception("LLM generation failed for chat %s", job.chat_id)
-        error_msg = f"Error de IA: {e}"
+        error_msg = e.message if isinstance(e, AppException) else GENERIC_LLM_ERROR
         content = full_text or error_msg
         yield _sse({"type": "error", "content": error_msg})
     finally:

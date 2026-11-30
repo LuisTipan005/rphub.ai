@@ -2,6 +2,7 @@ import { useState, memo } from 'react';
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 import ReactMarkdown from 'react-markdown';
 import { markdownComponents } from '../lib/markdownComponents';
+import { ensureStreamOpened, streamErrorMessage } from '../lib/api/streamErrors';
 import { useAuthStore } from '../store/authStore';
 import axios from 'axios';
 import { Trash2, Edit2, RotateCcw, Bookmark, Pin } from 'lucide-react';
@@ -47,6 +48,8 @@ interface MessageBubbleProps {
   onSwipeStart: () => void;
   onSwipeEnd: () => void;
   onRefetch: () => void;
+  /** Mensaje para el usuario si el swipe falla (p. ej. 429 por rate limiting). */
+  onError?: (message: string) => void;
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -68,6 +71,7 @@ export const MessageBubble = memo(function MessageBubble({
   onSwipeComplete,
   onSwipeStart,
   onSwipeEnd,
+  onError,
   onRefetch,
 }: MessageBubbleProps) {
   // Swipe state lives HERE, isolated from ChatView
@@ -107,6 +111,7 @@ export const MessageBubble = memo(function MessageBubble({
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          onopen: ensureStreamOpened,
           onmessage(ev) {
             const data = JSON.parse(ev.data);
             if (data.type === 'chunk') {
@@ -130,8 +135,9 @@ export const MessageBubble = memo(function MessageBubble({
           },
         },
       );
-    } catch {
+    } catch (err) {
       setIsInlineSwipe(false);
+      onError?.(streamErrorMessage(err));
       onSwipeEnd();
     }
   };
