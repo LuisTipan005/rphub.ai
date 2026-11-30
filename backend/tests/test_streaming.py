@@ -88,7 +88,8 @@ def test_provider_error_details_are_not_sent_to_the_browser(alice, make_chat, fa
     chat_id = make_chat(alice)
     resp = alice.client.post(f"/api/chats/{chat_id}/messages", json={"content": "hola"})
 
-    assert "503" not in resp.text and "sk-or" not in resp.text and "overloaded" not in resp.text
+    # Se busca "Error code: 503" y no solo "503": un UUID aleatorio de la respuesta puede contenerlo.
+    assert "Error code: 503" not in resp.text and "sk-or" not in resp.text and "overloaded" not in resp.text
     error = next(e for e in sse_events(resp) if e["type"] == "error")
     assert error["content"] == "Error del proveedor de IA."
 
@@ -99,7 +100,7 @@ def test_unexpected_errors_get_a_generic_message(alice, make_chat, fake_llm):
     resp = alice.client.post(f"/api/chats/{chat_id}/messages", json={"content": "hola"})
     error = next(e for e in sse_events(resp) if e["type"] == "error")
     assert error["content"] == message_service.GENERIC_LLM_ERROR
-    assert "503" not in resp.text
+    assert "API Error: 503" not in resp.text and "overloaded" not in resp.text
 
 
 def test_swipe_creates_new_active_variant(alice, make_chat, session):

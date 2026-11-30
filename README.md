@@ -68,7 +68,7 @@ Otros comandos útiles del frontend:
 
 ## 🧪 Tests
 
-Los tests del backend usan SQLite en un archivo temporal y sustituyen el LLM y ChromaDB por versiones falsas. No necesitan PostgreSQL, ni el `.env`, ni conexión a internet.
+Los tests del backend usan SQLite en un archivo temporal, con las claves foráneas activadas como en PostgreSQL, y sustituyen el LLM y ChromaDB por versiones falsas. No necesitan PostgreSQL, ni el `.env`, ni conexión a internet.
 
 ```sh
 cd backend
@@ -76,9 +76,18 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
+Para ejecutar los mismos tests sobre PostgreSQL, apunta `TEST_DATABASE_URL` a una base **desechable**, porque los tests borran y recrean todas sus tablas. El CI lo hace en cada push, con el servidor en una zona horaria distinta de UTC:
+
+```sh
+TEST_DATABASE_URL=postgresql://usuario:contraseña@localhost:5432/rphub_tests python -m pytest
+```
+
 Qué cubren:
 
 - [`test_auth.py`](backend/tests/test_auth.py): registro, login, refresh, logout y revocación de sesiones. Un token deja de valer en cuanto se revoca su sesión.
+- [`test_refresh_rotation.py`](backend/tests/test_refresh_rotation.py): la base guarda solo el hash del refresh token, que cambia en cada refresh. Dos refrescos simultáneos no expulsan al usuario, y reutilizar un token ya rotado revoca la sesión.
+- [`test_chat_deletion.py`](backend/tests/test_chat_deletion.py): al borrar un chat también se borran sus memorias de ChromaDB.
+- [`test_cascade_deletion.py`](backend/tests/test_cascade_deletion.py): borrar un personaje borra sus chats, incluidos los de otros usuarios, con sus mensajes y memorias, y también sus posts, comentarios y likes. Conserva los lorebooks y las etiquetas. Borrar una persona borra sus chats y deja sus comentarios como anónimos.
 - [`test_access_control.py`](backend/tests/test_access_control.py): un usuario no puede leer variantes de mensajes ajenos. Comprueba la regla de los lorebooks (propio o no privado) al vincularlos a personajes, chats y escenarios, y que un lorebook que pasa a privado deja de llegar al prompt.
 - [`test_lorebook_visibility.py`](backend/tests/test_lorebook_visibility.py): publicar y despublicar lorebooks. Solo el dueño puede cambiar la visibilidad. Los públicos de otros usuarios aparecen en el listado, y los privados y ocultos no.
 - [`test_rate_limit.py`](backend/tests/test_rate_limit.py): límites de login y registro por IP, y límite del LLM por usuario, compartido entre mensajes, swipe, posts y comentarios. Comprueba también el `429` con `Retry-After`.
@@ -133,6 +142,11 @@ Todas las variables del backend están en [`backend/.env.example`](backend/.env.
 
 - `REFRESH_COOKIE_SECURE` es `true` por defecto. Usa `false` solo para desarrollo local por HTTP.
 - `CORS_ALLOWED_ORIGINS` es una lista de orígenes del frontend separados por comas, con esquema y puerto cuando corresponda. Si queda vacía, ningún origen externo queda autorizado mediante CORS. Escribe los orígenes explícitamente y sin barra final. El valor `*` no está permitido.
+
+La sesión se renueva con un refresh token guardado en esa cookie HttpOnly:
+
+- **En la base solo se guarda su hash SHA-256.** Una copia filtrada de la base no permite suplantar sesiones.
+- **Cambia en cada renovación (rotación).** Si llega un token ya sustituido, alguien lo copió: se revoca esa sesión y el usuario tiene que volver a iniciar sesión. Hay un margen de 30 segundos para que dos pestañas o peticiones que renuevan a la vez no se confundan con un robo.
 
 La cookie usa `SameSite=Lax`. Hospeda el frontend y la API en el mismo sitio para que el navegador envíe la cookie en las peticiones de renovación. En local, eso significa usar el mismo host en el navegador y en `VITE_API_URL`: `localhost` con `localhost`, no mezclado con `127.0.0.1`. En producción, usa HTTPS.
 

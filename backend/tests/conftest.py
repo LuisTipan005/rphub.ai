@@ -1,7 +1,10 @@
 """
 Configuración común de los tests.
 
-- Base de datos: SQLite en un archivo temporal, recreada en cada test. No toca tu PostgreSQL.
+- Base de datos: SQLite en un archivo temporal, vaciada en cada test y con las claves
+  foráneas activadas, como en PostgreSQL. No toca tu PostgreSQL.
+  Para ejecutar los mismos tests sobre PostgreSQL, define TEST_DATABASE_URL apuntando
+  a una base DESECHABLE: los tests borran y recrean todas sus tablas.
 - ChromaDB: sustituido por un módulo falso (no descarga el modelo ONNX).
 - LLM: sustituido por `fake_llm`, que no llama a OpenRouter.
 
@@ -19,7 +22,7 @@ import pytest
 
 _TMP_DIR = tempfile.mkdtemp(prefix="rphub-tests-")
 os.environ.update(
-    DATABASE_URL=f"sqlite:///{os.path.join(_TMP_DIR, 'test.db')}",
+    DATABASE_URL=os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{os.path.join(_TMP_DIR, 'test.db')}",
     JWT_SECRET_KEY="test-secret-key",
     OPENROUTER_API_KEY="test-key",
     CORS_ALLOWED_ORIGINS="",
@@ -50,7 +53,17 @@ sys.modules["app.db.chroma"] = _fake_chroma
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlmodel import Session, SQLModel  # noqa: E402
 
+from sqlalchemy import event  # noqa: E402
+
 from app.db.postgres import engine  # noqa: E402
+
+
+if engine.dialect.name == "sqlite":
+    @event.listens_for(engine, "connect")
+    def _enforce_foreign_keys(dbapi_connection, _record):
+        """SQLite ignora las claves foráneas salvo que se activen. PostgreSQL siempre las
+        comprueba, así que sin esto un borrado podría pasar los tests y fallar en producción."""
+        dbapi_connection.execute("PRAGMA foreign_keys = ON")
 from app.main import app  # noqa: E402
 from app.models import *  # noqa: E402,F401,F403  (registra todas las tablas)
 from app.models.character import Character, VisibilityEnum  # noqa: E402

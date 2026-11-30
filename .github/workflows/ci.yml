@@ -19,6 +19,24 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: rphub
+          POSTGRES_PASSWORD: rphub
+          POSTGRES_DB: rphub_tests
+          # Zona distinta de UTC a propósito, como un servidor local en Ecuador:
+          # destapa errores de fechas que en UTC pasarían desapercibidos.
+          TZ: America/Guayaquil
+          PGTZ: America/Guayaquil
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rphub -d rphub_tests"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -35,8 +53,15 @@ jobs:
 
       # Los tests usan SQLite temporal y LLM/ChromaDB falsos:
       # no necesitan PostgreSQL, ni secretos, ni red.
-      - name: Ejecutar tests
+      - name: Ejecutar tests (SQLite)
         run: python -m pytest
+
+      # Los mismos tests sobre PostgreSQL: claves foráneas, zonas horarias y SQL
+      # se comportan distinto que en SQLite.
+      - name: Ejecutar tests (PostgreSQL)
+        run: python -m pytest
+        env:
+          TEST_DATABASE_URL: postgresql://rphub:rphub@127.0.0.1:5432/rphub_tests
 
   frontend:
     name: Frontend (lint + tipos + build)
