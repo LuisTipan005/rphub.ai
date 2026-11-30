@@ -6,6 +6,7 @@ import {
 } from '../hooks/useChats';
 import { useCharacters } from '../hooks/useCharacters';
 import { usePersonas, useCreatePersona, useUpdatePersona, useDeletePersona, useUploadPersonaAvatar } from '../hooks/usePersonas';
+import { confirmPersonaDeletion } from '../lib/deletionConfirm';
 import { useMemories, useCreateMemory, useUpdateMemory, useDeleteMemory } from '../hooks/useMemories';
 import { useModels } from '../hooks/useModels';
 import { client } from '../lib/api/client';
@@ -53,6 +54,16 @@ export default function ChatView() {
   const createPersona = useCreatePersona();
   const updatePersona = useUpdatePersona();
   const deletePersona = useDeletePersona();
+
+  const handleDeletePersona = async (personaId: string, personaName: string) => {
+    if (!(await confirmPersonaDeletion(personaId, personaName))) return;
+    deletePersona.mutate(personaId, {
+      onSuccess: () => {
+        // Este chat usaba esa persona, así que el backend lo acaba de borrar
+        if (chatData?.persona_id === personaId) navigate('/characters', { replace: true });
+      },
+    });
+  };
   const uploadPersonaAvatar = useUploadPersonaAvatar();
 
   // Memory mutations
@@ -466,7 +477,7 @@ export default function ChatView() {
                           <Edit2 size={14} />
                         </button>
                         <button
-                          onClick={e => { e.stopPropagation(); if (confirm('¿Eliminar esta persona?')) deletePersona.mutate(p.id); }}
+                          onClick={e => { e.stopPropagation(); void handleDeletePersona(p.id, p.name); }}
                           className="p-1 text-[#A89F8C] hover:text-red-400 transition-colors rounded"
                           title="Eliminar"
                         >

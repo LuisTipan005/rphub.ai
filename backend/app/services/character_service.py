@@ -1,8 +1,16 @@
 import uuid
+from sqlalchemy import delete, func
 from sqlmodel import Session, select
 from app.models.character import Character, VisibilityEnum
+from app.models.character_lorebook import CharacterLorebook
+from app.models.character_tag import CharacterTag
+from app.models.chat import Chat
+from app.models.post import Post
+from app.models.post_comment import PostComment
+from app.models.post_like import PostLike
 from app.models.tag import Tag
-from app.schemas.character_schema import CharacterCreate, CharacterUpdate
+from app.schemas.character_schema import CharacterCreate, CharacterDeletionImpact, CharacterUpdate
+from app.services import chat_cleanup
 from app.repositories import character_repository
 from app.core.exceptions import AppException
 
@@ -61,11 +69,46 @@ def update_character(session: Session, user_id: uuid.UUID, character_id: uuid.UU
     session.refresh(char)
     return char
 
-def delete_character(session: Session, user_id: uuid.UUID, character_id: uuid.UUID) -> None:
+def _get_own_character_for_deletion(session: Session, user_id: uuid.UUID, character_id: uuid.UUID) -> Character:
     char = get_character(session, user_id, character_id)
     if char.user_id != user_id:
         raise AppException(403, "FORBIDDEN", "Solo el autor puede eliminar el personaje")
-    character_repository.delete_character(session, char)
+    return char
+
+def get_deletion_impact(session: Session, user_id: uuid.UUID, character_id: uuid.UUID) -> CharacterDeletionImpact:
+    _get_own_character_for_deletion(session, user_id, character_id)
+
+    def count(statement) -> int:
+        return session.exec(statement).one()
+
+    chats = select(func.count()).select_from(Chat).where(Chat.character_id == character_id)
+    return CharacterDeletionImpact(
+        own_chats=count(chats.where(Chat.user_id == user_id)),
+        other_users_chats=count(chats.where(Chat.user_id != user_id)),
+        posts=count(select(func.count()).select_from(Post).where(Post.character_id == character_id)),
+    )
+
+def delete_character(session: Session, user_id: uuid.UUID, character_id: uuid.UUID) -> None:
+    """Borra el personaje y todo lo que depende de él, en una sola transacción:
+    los chats de TODOS los usuarios con este personaje (con sus mensajes y memorias),
+    sus posts del feed (con comentarios y likes), y sus vínculos con lorebooks y etiquetas.
+    Los lorebooks y las etiquetas en sí no se borran."""
+    char = _get_own_character_for_deletion(session, user_id, character_id)
+
+    chat_ids = chat_cleanup.delete_chats(session, chat_cleanup.chats_where(session, Chat.character_id == character_id))
+
+    post_ids = select(Post.id).where(Post.character_id == character_id)
+    # Un solo DELETE por tabla: las respuestas a comentarios apuntan a otros comentarios
+    # del mismo post, y la base comprueba esas referencias al final de cada sentencia.
+    session.execute(delete(PostComment).where(PostComment.post_id.in_(post_ids)))
+    session.execute(delete(PostLike).where(PostLike.post_id.in_(post_ids)))
+    session.execute(delete(Post).where(Post.character_id == character_id))
+    session.execute(delete(CharacterLorebook).where(CharacterLorebook.character_id == character_id))
+    session.execute(delete(CharacterTag).where(CharacterTag.character_id == character_id))
+    session.expire(char)  # sus relaciones en memoria quedaron obsoletas tras los DELETE
+
+    character_repository.delete_character(session, char)  # hace commit
+    chat_cleanup.purge_memory_vectors(chat_ids)
 
 from app.repositories.character_lorebook_repository import character_lorebook_repo
 from app.models.lorebook import Lorebook

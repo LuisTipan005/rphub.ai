@@ -47,7 +47,10 @@ export const useDeleteCharacter = () => {
       return res.data;
     },
     onSuccess: () => {
+      // El backend borra también sus chats y sus posts
       queryClient.invalidateQueries({ queryKey: ["characters"] });
+      queryClient.invalidateQueries({ queryKey: ["chats"] });
+      queryClient.invalidateQueries({ queryKey: ["posts"] });
     },
   });
 };

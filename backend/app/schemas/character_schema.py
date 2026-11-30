@@ -46,3 +46,10 @@ class CharacterUpdate(BaseModel):
     example_dialogue: Optional[str] = None
     visibility: Optional[str] = None
     tag_ids: Optional[List[uuid.UUID]] = None
+
+
+class CharacterDeletionImpact(BaseModel):
+    """Lo que se borrará junto con el personaje. Lo muestra el diálogo de confirmación."""
+    own_chats: int
+    other_users_chats: int
+    posts: int

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCharacters, useCreateCharacter, useUpdateCharacter, useDeleteCharacter, useUploadCharacterAvatar } from '../hooks/useCharacters';
+import { confirmCharacterDeletion } from '../lib/deletionConfirm';
 import { useCreateChat } from '../hooks/useChats';
 import { usePersonas } from '../hooks/usePersonas';
 import { client } from '../lib/api/client';
@@ -333,7 +334,7 @@ export default function Characters() {
                         <Edit2 size={13} />
                       </button>
                       <button
-                        onClick={(e) => { e.stopPropagation(); if (confirm('¿Eliminar personaje permanentemente?')) deleteCharacter.mutate(char.id); }}
+                        onClick={async (e) => { e.stopPropagation(); if (await confirmCharacterDeletion(char.id, char.name)) deleteCharacter.mutate(char.id); }}
                         className="p-1.5 bg-[#12100E]/80 backdrop-blur-md text-[#A89F8C] hover:text-red-400 border border-white/10 rounded-[3px] transition-colors hover:bg-red-500/20"
                         title="Eliminar"
                       >

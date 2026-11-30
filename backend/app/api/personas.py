@@ -5,7 +5,7 @@ from sqlmodel import Session
 from app.db.postgres import get_session
 from app.core.security import get_current_user
 from app.models.user import User
-from app.schemas.persona_schema import PersonaCreate, PersonaRead, PersonaUpdate
+from app.schemas.persona_schema import PersonaCreate, PersonaDeletionImpact, PersonaRead, PersonaUpdate
 from app.services import persona_service
 
 router = APIRouter(tags=["Personas"])
@@ -62,6 +62,15 @@ async def upload_avatar(
     # Actualizamos la URL en la base de datos
     update_data = PersonaUpdate(avatar_url=file_url)
     return persona_service.update_persona(session, current_user.id, persona_id, update_data)
+
+@router.get("/{persona_id}/deletion-impact", response_model=PersonaDeletionImpact)
+def get_persona_deletion_impact(
+    persona_id: uuid.UUID,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user)
+):
+    """Cuántos chats se borrarán con la persona."""
+    return persona_service.get_deletion_impact(session, current_user.id, persona_id)
 
 @router.delete("/{persona_id}")
 def delete_persona(

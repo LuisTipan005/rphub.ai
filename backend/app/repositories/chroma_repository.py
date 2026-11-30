@@ -16,6 +16,11 @@ def query_memories(chat_id: str, query_embedding: list[float], n_results: int = 
 def delete_memory_vector(chroma_id: str) -> None:
     get_memories_collection().delete(ids=[chroma_id])
 
+def delete_memories_by_chat(chat_id: str) -> None:
+    """Borra todos los vectores de memoria de un chat, filtrando por metadato.
+    Así también se van los vectores que hubieran quedado sin fila en PostgreSQL."""
+    get_memories_collection().delete(where={"chat_id": chat_id})
+
 def update_memory_vector(chroma_id: str, content: str, chat_id: str, importance_level: int) -> None:
     collection = get_memories_collection()
     collection.update(ids=[chroma_id], documents=[content], metadatas=[{"chat_id": chat_id, "importance_level": importance_level}])

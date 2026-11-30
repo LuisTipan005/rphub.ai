@@ -1,8 +1,12 @@
 import uuid
+from sqlalchemy import func, update
 from sqlmodel import Session, select
 
+from app.models.chat import Chat
 from app.models.persona import Persona
-from app.schemas.persona_schema import PersonaCreate, PersonaUpdate
+from app.models.post_comment import PostComment
+from app.schemas.persona_schema import PersonaCreate, PersonaDeletionImpact, PersonaUpdate
+from app.services import chat_cleanup
 from app.repositories import persona_repository
 from app.core.exceptions import PersonaNotFoundException
 
@@ -56,6 +60,19 @@ def update_persona(session: Session, user_id: uuid.UUID, persona_id: uuid.UUID, 
         
     return updated
 
+def get_deletion_impact(session: Session, user_id: uuid.UUID, persona_id: uuid.UUID) -> PersonaDeletionImpact:
+    get_persona(session, user_id, persona_id)
+    chats = session.exec(select(func.count()).select_from(Chat).where(Chat.persona_id == persona_id)).one()
+    return PersonaDeletionImpact(chats=chats)
+
 def delete_persona(session: Session, user_id: uuid.UUID, persona_id: uuid.UUID) -> None:
+    """Borra la persona y sus chats (con mensajes y memorias). Sus comentarios en el
+    feed se conservan sin autor: el frontend los muestra como anónimos."""
     persona = get_persona(session, user_id, persona_id)
-    persona_repository.delete_persona(session, persona)
+
+    chat_ids = chat_cleanup.delete_chats(session, chat_cleanup.chats_where(session, Chat.persona_id == persona_id))
+    session.execute(update(PostComment).where(PostComment.persona_id == persona_id).values(persona_id=None))
+    session.expire(persona)
+
+    persona_repository.delete_persona(session, persona)  # hace commit
+    chat_cleanup.purge_memory_vectors(chat_ids)

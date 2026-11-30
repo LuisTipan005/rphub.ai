@@ -27,3 +27,8 @@ class PersonaUpdate(BaseModel):
     description: Optional[str] = None
     avatar_url: Optional[str] = None
     is_default: Optional[bool] = None
+
+
+class PersonaDeletionImpact(BaseModel):
+    """Lo que se borrará junto con la persona. Lo muestra el diálogo de confirmación."""
+    chats: int

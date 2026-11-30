@@ -51,7 +51,10 @@ export const useDeletePersona = () => {
       return res.data;
     },
     onSuccess: () => {
+      // El backend borra también sus chats; sus comentarios quedan como anónimos
       queryClient.invalidateQueries({ queryKey: ['personas'] });
+      queryClient.invalidateQueries({ queryKey: ['chats'] });
+      queryClient.invalidateQueries({ queryKey: ['post_comments'] });
     },
   });
 };

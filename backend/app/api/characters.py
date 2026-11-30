@@ -5,7 +5,7 @@ from sqlmodel import Session
 from app.db.postgres import get_session
 from app.core.security import get_current_user
 from app.models.user import User
-from app.schemas.character_schema import CharacterCreate, CharacterRead, CharacterUpdate
+from app.schemas.character_schema import CharacterCreate, CharacterDeletionImpact, CharacterRead, CharacterUpdate
 from app.services import character_service
 from app.core.file_utils import save_upload_file
 from app.core.exceptions import AppException
@@ -27,6 +27,11 @@ def get_character(character_id: uuid.UUID, session: Session = Depends(get_sessio
 @router.patch("/{character_id}", response_model=CharacterRead)
 def update_character(character_id: uuid.UUID, char_in: CharacterUpdate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
     return character_service.update_character(session, current_user.id, character_id, char_in)
+
+@router.get("/{character_id}/deletion-impact", response_model=CharacterDeletionImpact)
+def get_character_deletion_impact(character_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    """Cuántos chats y posts se borrarán con el personaje. Solo para su autor."""
+    return character_service.get_deletion_impact(session, current_user.id, character_id)
 
 @router.delete("/{character_id}")
 def delete_character(character_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):

@@ -22,10 +22,6 @@ def update_chat(session: Session, chat: Chat) -> Chat:
     session.refresh(chat)
     return chat
 
-def delete_chat(session: Session, chat: Chat) -> None:
-    session.delete(chat)
-    session.commit()
-
 def link_lorebook_to_chat(session: Session, chat_lorebook: ChatLorebook) -> ChatLorebook:
     session.add(chat_lorebook)
     session.commit()

@@ -248,6 +248,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/personas/{persona_id}/deletion-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Persona Deletion Impact
+         * @description Cuántos chats se borrarán con la persona.
+         */
+        get: operations["get_persona_deletion_impact_api_personas__persona_id__deletion_impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/characters/": {
         parameters: {
             query?: never;
@@ -283,6 +303,26 @@ export interface paths {
         head?: never;
         /** Update Character */
         patch: operations["update_character_api_characters__character_id__patch"];
+        trace?: never;
+    };
+    "/api/characters/{character_id}/deletion-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Character Deletion Impact
+         * @description Cuántos chats y posts se borrarán con el personaje. Solo para su autor.
+         */
+        get: operations["get_character_deletion_impact_api_characters__character_id__deletion_impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/characters/{character_id}/avatar": {
@@ -906,6 +946,18 @@ export interface components {
              */
             tag_ids: string[];
         };
+        /**
+         * CharacterDeletionImpact
+         * @description Lo que se borrará junto con el personaje. Lo muestra el diálogo de confirmación.
+         */
+        CharacterDeletionImpact: {
+            /** Own Chats */
+            own_chats: number;
+            /** Other Users Chats */
+            other_users_chats: number;
+            /** Posts */
+            posts: number;
+        };
         /** CharacterRead */
         CharacterRead: {
             /**
@@ -1352,6 +1404,14 @@ export interface components {
              */
             is_default: boolean;
         };
+        /**
+         * PersonaDeletionImpact
+         * @description Lo que se borrará junto con la persona. Lo muestra el diálogo de confirmación.
+         */
+        PersonaDeletionImpact: {
+            /** Chats */
+            chats: number;
+        };
         /** PersonaRead */
         PersonaRead: {
             /**
@@ -1773,7 +1833,9 @@ export interface operations {
     };
     refresh_api_auth_refresh_post: {
         parameters: {
-            query?: never;
+            query?: {
+                optional?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: {
@@ -1790,6 +1852,13 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                 };
+            };
+            /** @description No active session in optional mode */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2281,6 +2350,37 @@ export interface operations {
             };
         };
     };
+    get_persona_deletion_impact_api_personas__persona_id__deletion_impact_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                persona_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonaDeletionImpact"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_characters_api_characters__get: {
         parameters: {
             query?: never;
@@ -2418,6 +2518,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CharacterRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_character_deletion_impact_api_characters__character_id__deletion_impact_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterDeletionImpact"];
                 };
             };
             /** @description Validation Error */

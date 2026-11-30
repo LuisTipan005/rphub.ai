@@ -4,7 +4,7 @@ from app.models.chat import Chat
 from app.models.message import Message, RoleEnum
 from app.schemas.chat_schema import ChatCreate, ChatUpdate
 from app.repositories import chat_repository, message_repository, scenario_repository
-from app.services import character_service, persona_service
+from app.services import character_service, chat_cleanup, persona_service
 from app.core.exceptions import AppException
 
 def get_chats(session: Session, user_id: uuid.UUID, archived: bool = False) -> list[Chat]:
@@ -113,7 +113,9 @@ def archive_chat(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID) -> Ch
 
 def delete_chat(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID) -> None:
     chat = get_chat(session, user_id, chat_id)
-    chat_repository.delete_chat(session, chat)
+    chat_ids = chat_cleanup.delete_chats(session, [chat])
+    session.commit()
+    chat_cleanup.purge_memory_vectors(chat_ids)
 
 from app.models.chat_lorebook import ChatLorebook
 from app.schemas.chat_lorebook_schema import ChatLorebookCreate, ChatLorebookUpdate
