@@ -49,12 +49,20 @@ def login(login_req: LoginRequest, response: Response, session: Session = Depend
     
     return {"access_token": access_token, "token_type": "bearer"}
 
-@router.post("/refresh")
-def refresh(response: Response, refresh_token: str | None = Cookie(default=None), session: Session = Depends(get_session)):
-    if not refresh_token:
-        raise InvalidRefreshTokenException()
-        
-    access_token = auth_service.refresh_access_token(session, refresh_token)
+@router.post("/refresh", responses={204: {"description": "No active session in optional mode"}})
+def refresh(
+    refresh_token: str | None = Cookie(default=None),
+    session: Session = Depends(get_session),
+    optional: bool = False,
+):
+    try:
+        if not refresh_token:
+            raise InvalidRefreshTokenException()
+        access_token = auth_service.refresh_access_token(session, refresh_token)
+    except InvalidRefreshTokenException:
+        if optional:
+            return Response(status_code=204)
+        raise
     return {"access_token": access_token, "token_type": "bearer"}
 
 @router.post("/logout")
