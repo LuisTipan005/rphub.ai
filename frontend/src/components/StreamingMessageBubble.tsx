@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 import ReactMarkdown from 'react-markdown';
 import { markdownComponents } from '../lib/markdownComponents';
-import { ensureStreamOpened, streamErrorMessage } from '../lib/api/streamErrors';
+import { ensureStreamOpened, streamErrorMessage, streamEventErrorMessage } from '../lib/api/streamErrors';
 import { useAuthStore } from '../store/authStore';
 import axios from 'axios';
 import type { MessageRead } from '../types/message';
@@ -93,6 +93,10 @@ export function StreamingMessageBubble({
               } else if (data.type === 'assistant_msg') {
                 onAssistantMessageCreated(data.message);
                 setContent('');
+              } else if (data.type === 'error') {
+                // El modelo falló a mitad de respuesta: el backend ya guardó el estado
+                // y cierra el stream; aquí solo avisamos al usuario.
+                onError?.(streamEventErrorMessage(data));
               }
             },
             onclose() {

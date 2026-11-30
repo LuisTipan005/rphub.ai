@@ -2,7 +2,7 @@ import { useState, memo } from 'react';
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 import ReactMarkdown from 'react-markdown';
 import { markdownComponents } from '../lib/markdownComponents';
-import { ensureStreamOpened, streamErrorMessage } from '../lib/api/streamErrors';
+import { ensureStreamOpened, streamErrorMessage, streamEventErrorMessage } from '../lib/api/streamErrors';
 import { useAuthStore } from '../store/authStore';
 import axios from 'axios';
 import { Trash2, Edit2, RotateCcw, Bookmark, Pin } from 'lucide-react';
@@ -120,6 +120,8 @@ export const MessageBubble = memo(function MessageBubble({
               onSwipeComplete(msg.id, data.message);
               setSwipeContent('');
               setIsInlineSwipe(false);
+            } else if (data.type === 'error') {
+              onError?.(streamEventErrorMessage(data));
             }
           },
           onclose() {

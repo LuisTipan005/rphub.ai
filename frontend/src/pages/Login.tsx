@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import axios from 'axios';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { client } from '../lib/api/client';
@@ -295,6 +295,7 @@ function AuthModal({ mode, onClose, onSwitchMode }: { mode: 'login'|'register', 
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const fieldId = useId();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -363,8 +364,9 @@ function AuthModal({ mode, onClose, onSwitchMode }: { mode: 'login'|'register', 
         <form onSubmit={handleSubmit} className="space-y-5">
           {mode === 'register' && (
             <div className="space-y-1.5">
-              <label className="font-mono text-[11px] uppercase tracking-wide text-[#A89F8C]">Username</label>
+              <label htmlFor={`${fieldId}-username`} className="font-mono text-[11px] uppercase tracking-wide text-[#A89F8C]">Username</label>
               <input
+                id={`${fieldId}-username`}
                 type="text"
                 required
                 value={username}
@@ -376,8 +378,9 @@ function AuthModal({ mode, onClose, onSwitchMode }: { mode: 'login'|'register', 
           )}
 
           <div className="space-y-1.5">
-            <label className="font-mono text-[11px] uppercase tracking-wide text-[#A89F8C]">Email</label>
+            <label htmlFor={`${fieldId}-email`} className="font-mono text-[11px] uppercase tracking-wide text-[#A89F8C]">Email</label>
             <input
+              id={`${fieldId}-email`}
               type="email"
               required
               value={email}
@@ -388,8 +391,9 @@ function AuthModal({ mode, onClose, onSwitchMode }: { mode: 'login'|'register', 
           </div>
           
           <div className="space-y-1.5">
-            <label className="font-mono text-[11px] uppercase tracking-wide text-[#A89F8C]">Contraseña</label>
+            <label htmlFor={`${fieldId}-password`} className="font-mono text-[11px] uppercase tracking-wide text-[#A89F8C]">Contraseña</label>
             <input
+              id={`${fieldId}-password`}
               type="password"
               required
               value={password}

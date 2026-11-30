@@ -27,6 +27,16 @@ export async function ensureStreamOpened(response: Response): Promise<void> {
   throw new StreamRequestError(message, response.status);
 }
 
+const GENERIC_GENERATION_ERROR = 'No se pudo generar la respuesta. Inténtalo de nuevo.';
+
+/**
+ * Mensaje de un evento `{"type": "error", "content": ...}` que el backend envía
+ * dentro del stream cuando el modelo falla a mitad de la respuesta.
+ */
+export function streamEventErrorMessage(data: { content?: unknown }): string {
+  return typeof data.content === 'string' && data.content.trim() ? data.content : GENERIC_GENERATION_ERROR;
+}
+
 /** Texto para mostrar al usuario a partir de cualquier error del stream. */
 export function streamErrorMessage(err: unknown): string {
   if (err instanceof StreamRequestError) return err.message;
