@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 import ReactMarkdown from 'react-markdown';
 import { markdownComponents } from '../lib/markdownComponents';
+import { ensureStreamOpened, streamErrorMessage } from '../lib/api/streamErrors';
 import { useAuthStore } from '../store/authStore';
 import axios from 'axios';
 import type { MessageRead } from '../types/message';
@@ -37,6 +38,8 @@ interface StreamingMessageBubbleProps {
   onAssistantMessageCreated: (msg: MessageRead) => void;
   onDone: () => void;
   onRefetch: () => void;
+  /** Mensaje para el usuario si el envío falla (p. ej. 429 por rate limiting). */
+  onError?: (message: string) => void;
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -52,6 +55,7 @@ export function StreamingMessageBubble({
   onAssistantMessageCreated,
   onDone,
   onRefetch,
+  onError,
 }: StreamingMessageBubbleProps) {
   // All state lives here — never touches ChatView
   const [content, setContent] = useState('');
@@ -78,6 +82,7 @@ export function StreamingMessageBubble({
               Authorization: `Bearer ${token}`,
             },
             body: JSON.stringify({ content: userText }),
+            onopen: ensureStreamOpened,
             onmessage(ev) {
               const data = JSON.parse(ev.data);
               if (data.type === 'user_msg') {
@@ -105,6 +110,7 @@ export function StreamingMessageBubble({
       } catch (err) {
         if (!ctrl.signal.aborted) {
           console.error(err);
+          onError?.(streamErrorMessage(err));
           onDone();
         }
       }

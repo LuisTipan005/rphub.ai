@@ -1,12 +1,17 @@
 import logging
 import httpx
-from openai import OpenAI
+from openai import APITimeoutError, OpenAI
 from pathlib import Path
 from app.config import OPENROUTER_API_KEY, LLM_DEBUG_LOG
 from app.core.exceptions import LLMTimeoutException, LLMProviderException
 from app.core.llm_models import AVAILABLE_MODELS, DEFAULT_CHAT_MODEL, FALLBACK_MODEL
 
 logger = logging.getLogger(__name__)
+
+# Los errores se convierten en LLMTimeoutException / LLMProviderException, que llevan
+# mensajes genéricos para el usuario. El detalle del proveedor queda en la causa
+# (`from e`) y se ve en el log, nunca en la respuesta al navegador.
+_TIMEOUT_ERRORS = (httpx.TimeoutException, APITimeoutError)
 
 # backend/debug_llm_raw_output.txt (ignorado por .gitignore). Solo se escribe con LLM_DEBUG_LOG=true.
 DEBUG_LOG_PATH = Path(__file__).resolve().parent.parent.parent / "debug_llm_raw_output.txt"
@@ -62,8 +67,8 @@ def generate_character_response(
 
     try:
         return _call(model)
-    except httpx.TimeoutException:
-        raise LLMTimeoutException()
+    except _TIMEOUT_ERRORS as e:
+        raise LLMTimeoutException() from e
     except Exception as e:
         if _is_retryable_error(e) and model != FALLBACK_MODEL:
             logger.warning(f"Model {model} failed ({e}). Retrying with fallback {FALLBACK_MODEL}.")
@@ -98,17 +103,17 @@ def generate_character_response_stream(
 
     try:
         response = _make_stream(model)
-    except httpx.TimeoutException as e:
-        raise Exception(f"Timeout: {e}")
+    except _TIMEOUT_ERRORS as e:
+        raise LLMTimeoutException() from e
     except Exception as e:
         if _is_retryable_error(e) and model != FALLBACK_MODEL:
             logger.warning(f"Stream model {model} failed ({e}). Retrying with fallback {FALLBACK_MODEL}.")
             try:
                 response = _make_stream(FALLBACK_MODEL)
             except Exception as e2:
-                raise Exception(f"API Error (fallback also failed): {e2}")
+                raise LLMProviderException() from e2
         else:
-            raise Exception(f"API Error: {e}")
+            raise LLMProviderException() from e
 
     import time
     start = time.monotonic()
@@ -126,8 +131,10 @@ def generate_character_response_stream(
             if getattr(chunk, "usage", None) is not None:
                 logger.info(f"[LLM] total stream time: {time.monotonic() - start:.2f}s, tokens={chunk.usage.total_tokens}")
                 yield ("", chunk.usage.total_tokens)
+    except _TIMEOUT_ERRORS as e:
+        raise LLMTimeoutException() from e
     except Exception as e:
-        raise Exception(f"Stream Error: {e}")
+        raise LLMProviderException() from e
     finally:
         if LLM_DEBUG_LOG:
             raw = "".join(full_debug_text)

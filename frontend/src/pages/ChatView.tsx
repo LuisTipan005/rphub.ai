@@ -17,7 +17,7 @@ import { ChatInput } from '../components/ChatInput';
 import { MessageBubble } from '../components/MessageBubble';
 import { StreamingMessageBubble } from '../components/StreamingMessageBubble';
 import type { MemoryRead } from '../types/memory';
-import { Settings, X, Plus, History, Archive } from 'lucide-react';
+import { Settings, X, Plus, History, Archive, AlertCircle } from 'lucide-react';
 import { Edit2, Trash2 } from 'lucide-react';
 
 function timeAgo(dateStr: string): string {
@@ -72,6 +72,13 @@ export default function ChatView() {
   // Streaming state — just a flag + the pending text to trigger the streamer
   const [isStreaming, setIsStreaming] = useState(false);
   const [pendingUserText, setPendingUserText] = useState<string | null>(null);
+  // Aviso visible cuando un envío o swipe falla (p. ej. 429 por rate limiting)
+  const [chatError, setChatError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!chatError) return;
+    const timer = setTimeout(() => setChatError(null), 8000);
+    return () => clearTimeout(timer);
+  }, [chatError]);
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -161,6 +168,7 @@ export default function ChatView() {
 
   const handleSendText = (userText: string) => {
     if (!userText.trim() || isStreaming) return;
+    setChatError(null);
     setIsStreaming(true);
     setIsUserScrolledUp(false);
     setPendingUserText(userText);
@@ -309,6 +317,7 @@ export default function ChatView() {
               onSwipeStart={() => setIsStreaming(true)}
               onSwipeEnd={() => setIsStreaming(false)}
               onRefetch={refetch}
+              onError={setChatError}
             />
           ))}
 
@@ -324,11 +333,24 @@ export default function ChatView() {
               onAssistantMessageCreated={handleAssistantMessageCreated}
               onDone={handleStreamDone}
               onRefetch={refetch}
+              onError={setChatError}
             />
           )}
         </div>
         <div ref={messagesEndRef} className="h-4" />
       </div>
+
+      {chatError && (
+        <div role="alert" className="max-w-7xl w-full mx-auto px-6">
+          <div className="flex items-start gap-3 rounded-lg border border-rust/40 bg-rust/10 px-4 py-3 text-sm text-warm animate-in fade-in duration-200">
+            <AlertCircle size={16} className="text-rust shrink-0 mt-0.5" />
+            <p className="flex-1">{chatError}</p>
+            <button onClick={() => setChatError(null)} className="text-muted hover:text-warm" aria-label="Cerrar aviso">
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Input Area */}
       <ChatInput onSend={handleSendText} isStreaming={isStreaming} />

@@ -73,6 +73,35 @@ def test_llm_error_marks_variant_failed_and_keeps_partial_text(alice, make_chat,
     assert _variant(session, final["id"]).status.value == "failed"
 
 
+def test_provider_error_details_are_not_sent_to_the_browser(alice, make_chat, fake_llm, monkeypatch):
+    """El texto interno del proveedor (status, claves, URLs...) solo va al log."""
+    from app.core.exceptions import LLMProviderException
+
+    def failing_stream(*args, **kwargs):
+        try:
+            raise Exception("Error code: 503 - {'error': 'upstream overloaded', 'key': 'sk-or-v1-secreto'}")
+        except Exception as e:
+            raise LLMProviderException() from e
+        yield  # pragma: no cover  (lo convierte en generador)
+
+    monkeypatch.setattr(message_service, "generate_character_response_stream", failing_stream)
+    chat_id = make_chat(alice)
+    resp = alice.client.post(f"/api/chats/{chat_id}/messages", json={"content": "hola"})
+
+    assert "503" not in resp.text and "sk-or" not in resp.text and "overloaded" not in resp.text
+    error = next(e for e in sse_events(resp) if e["type"] == "error")
+    assert error["content"] == "Error del proveedor de IA."
+
+
+def test_unexpected_errors_get_a_generic_message(alice, make_chat, fake_llm):
+    fake_llm.fail_after_first_chunk = True  # lanza Exception("API Error: 503 overloaded")
+    chat_id = make_chat(alice)
+    resp = alice.client.post(f"/api/chats/{chat_id}/messages", json={"content": "hola"})
+    error = next(e for e in sse_events(resp) if e["type"] == "error")
+    assert error["content"] == message_service.GENERIC_LLM_ERROR
+    assert "503" not in resp.text
+
+
 def test_swipe_creates_new_active_variant(alice, make_chat, session):
     chat_id = make_chat(alice)
     first = sse_events(alice.client.post(f"/api/chats/{chat_id}/messages", json={"content": "hola"}))[-1]["message"]
