@@ -1,5 +1,9 @@
+from dataclasses import dataclass
 from sqlmodel import Session
 from datetime import datetime, timedelta, timezone
+import hashlib
+import logging
+import secrets
 import uuid
 
 from app.models.user import User
@@ -9,7 +13,43 @@ from app.core.security import hash_password, verify_password, create_access_toke
 from app.core.exceptions import InvalidCredentialsException, InvalidRefreshTokenException
 from app.schemas.user_schema import UserCreate
 
+logger = logging.getLogger(__name__)
+
 REFRESH_TOKEN_EXPIRE_DAYS = 7
+# Margen para refrescos simultáneos legítimos (varias pestañas, peticiones en paralelo
+# que reciben 401 a la vez). Si el token recién rotado vuelve a llegar dentro de este
+# margen, no se trata como robo. Pasado el margen, reutilizarlo revoca la sesión.
+REFRESH_REUSE_GRACE_SECONDS = 30
+
+
+@dataclass
+class RefreshResult:
+    access_token: str
+    # Token nuevo para la cookie. None si no se rotó: era un refresco simultáneo
+    # dentro del margen y el navegador ya recibió el token nuevo en otra respuesta.
+    refresh_token: str | None
+    expires_at: datetime
+
+
+def hash_refresh_token(token: str) -> str:
+    # SHA-256 basta (no hace falta Argon2): el token tiene 256 bits aleatorios,
+    # así que no se puede adivinar por fuerza bruta como una contraseña.
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _new_refresh_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def _as_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+
+
+def _naive_utc(dt: datetime) -> datetime:
+    """Las columnas son `timestamp` sin zona. Si se les pasa una fecha con zona, PostgreSQL
+    la convierte a la hora local del servidor (en Ecuador/Colombia, UTC-5) y al leerla se
+    interpretaría como UTC: 5 horas de error. Por eso se guarda en UTC y sin zona."""
+    return dt.astimezone(timezone.utc).replace(tzinfo=None)
 
 def register_user(session: Session, user_create: UserCreate) -> User:
     hashed = hash_password(user_create.password)
@@ -25,11 +65,11 @@ def login(session: Session, email: str, password: str, device_info: str | None =
     if not user or not verify_password(password, user.password_hash):
         raise InvalidCredentialsException()
 
-    refresh_token = str(uuid.uuid4())
+    refresh_token = _new_refresh_token()
     expires_at = datetime.now(timezone.utc) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
     new_session = UserSession(
         user_id=user.id,
-        refresh_token=refresh_token,
+        refresh_token_hash=hash_refresh_token(refresh_token),
         device_info=device_info,
         expires_at=expires_at,
     )
@@ -39,23 +79,71 @@ def login(session: Session, email: str, password: str, device_info: str | None =
 
     return access_token, refresh_token
 
-def refresh_access_token(session: Session, refresh_token: str) -> str:
-    user_session = session_repository.get_session_by_refresh_token(session, refresh_token)
+def refresh_access_token(session: Session, refresh_token: str) -> RefreshResult:
+    """Emite un access token nuevo y rota el refresh token (el anterior deja de valer)."""
+    token_hash = hash_refresh_token(refresh_token)
+    now = datetime.now(timezone.utc)
 
-    if not user_session or user_session.is_revoked:
+    user_session = session_repository.get_session_by_token_hash(session, token_hash)
+    if user_session is None:
+        return _handle_rotated_token(session, token_hash, now)
+
+    _ensure_usable(user_session, now)
+
+    new_token = _new_refresh_token()
+    if not session_repository.rotate_refresh_token(
+        session, user_session.id, token_hash, hash_refresh_token(new_token), _naive_utc(now)
+    ):
+        # Otra petición con el mismo token lo rotó un instante antes: es un refresco
+        # simultáneo legítimo, no un robo.
+        return _access_only(user_session)
+
+    return RefreshResult(
+        access_token=create_access_token(user_session.user_id, user_session.id),
+        refresh_token=new_token,
+        expires_at=_as_utc(user_session.expires_at),
+    )
+
+
+def _handle_rotated_token(session: Session, token_hash: str, now: datetime) -> RefreshResult:
+    """El token no es el vigente de ninguna sesión. Si es el anterior de alguna, ya se rotó."""
+    user_session = session_repository.get_session_by_previous_token_hash(session, token_hash)
+    if user_session is None:
         raise InvalidRefreshTokenException()
 
-    expires_at = user_session.expires_at
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
-        
-    if expires_at < datetime.now(timezone.utc):
+    _ensure_usable(user_session, now)
+
+    rotated_at = user_session.rotated_at and _as_utc(user_session.rotated_at)
+    if rotated_at and now - rotated_at <= timedelta(seconds=REFRESH_REUSE_GRACE_SECONDS):
+        return _access_only(user_session)
+
+    # Alguien usa un token que ya se rotó hace rato: o lo robaron, o el ladrón ya lo
+    # usó y este es el dueño legítimo. No se puede saber cuál, así que se corta la
+    # sesión para los dos; el dueño solo tiene que volver a iniciar sesión.
+    logger.warning("Reutilización de un refresh token ya rotado: se revoca la sesión %s", user_session.id)
+    session_repository.revoke_session(session, user_session)
+    raise InvalidRefreshTokenException()
+
+
+def _ensure_usable(user_session: UserSession, now: datetime) -> None:
+    if user_session.is_revoked or _as_utc(user_session.expires_at) < now:
         raise InvalidRefreshTokenException()
 
-    return create_access_token(user_session.user_id, user_session.id)
+
+def _access_only(user_session: UserSession) -> RefreshResult:
+    return RefreshResult(
+        access_token=create_access_token(user_session.user_id, user_session.id),
+        refresh_token=None,
+        expires_at=_as_utc(user_session.expires_at),
+    )
+
 
 def logout(session: Session, refresh_token: str) -> None:
-    user_session = session_repository.get_session_by_refresh_token(session, refresh_token)
+    token_hash = hash_refresh_token(refresh_token)
+    user_session = (
+        session_repository.get_session_by_token_hash(session, token_hash)
+        or session_repository.get_session_by_previous_token_hash(session, token_hash)
+    )
     if user_session:
         session_repository.revoke_session(session, user_session)
 

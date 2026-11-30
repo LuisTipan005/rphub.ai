@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, Response, Cookie
 from sqlmodel import Session
 from pydantic import BaseModel
@@ -15,6 +17,20 @@ router = APIRouter(tags=["Auth"])
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+
+def _set_refresh_cookie(response: Response, refresh_token: str, expires_at: datetime) -> None:
+    # HttpOnly: el JavaScript de la página no puede leerla (protege frente a XSS).
+    # Caduca a la vez que la sesión, aunque el token cambie en cada refresh.
+    max_age = max(0, int((expires_at - datetime.now(timezone.utc)).total_seconds()))
+    response.set_cookie(
+        key="refresh_token",
+        value=refresh_token,
+        httponly=True,
+        max_age=max_age,
+        samesite="lax",
+        secure=REFRESH_COOKIE_SECURE,
+    )
 
 @router.post("/register", response_model=UserRead, dependencies=[Depends(limit_register)])
 def register(user_in: UserCreate, session: Session = Depends(get_session)):
@@ -36,21 +52,13 @@ def login(login_req: LoginRequest, response: Response, session: Session = Depend
         password=login_req.password, 
         device_info="web_browser"
     )
-    
-    # La cookie HttpOnly es vital para el refresh_token
-    response.set_cookie(
-        key="refresh_token",
-        value=refresh_token,
-        httponly=True,
-        max_age=7 * 24 * 60 * 60,  # 7 días en segundos
-        samesite="lax",
-        secure=REFRESH_COOKIE_SECURE,
-    )
-    
+    expires_at = datetime.now(timezone.utc) + timedelta(days=auth_service.REFRESH_TOKEN_EXPIRE_DAYS)
+    _set_refresh_cookie(response, refresh_token, expires_at)
     return {"access_token": access_token, "token_type": "bearer"}
 
 @router.post("/refresh", responses={204: {"description": "No active session in optional mode"}})
 def refresh(
+    response: Response,
     refresh_token: str | None = Cookie(default=None),
     session: Session = Depends(get_session),
     optional: bool = False,
@@ -58,12 +66,14 @@ def refresh(
     try:
         if not refresh_token:
             raise InvalidRefreshTokenException()
-        access_token = auth_service.refresh_access_token(session, refresh_token)
+        result = auth_service.refresh_access_token(session, refresh_token)
     except InvalidRefreshTokenException:
         if optional:
             return Response(status_code=204)
         raise
-    return {"access_token": access_token, "token_type": "bearer"}
+    if result.refresh_token:
+        _set_refresh_cookie(response, result.refresh_token, result.expires_at)
+    return {"access_token": result.access_token, "token_type": "bearer"}
 
 @router.post("/logout")
 def logout(response: Response, refresh_token: str | None = Cookie(default=None), session: Session = Depends(get_session)):

@@ -16,7 +16,13 @@ class UserSession(SQLModel, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
     
-    refresh_token: str = Field(unique=True, index=True)
+    # Solo se guarda el hash SHA-256 del refresh token, nunca el token en claro:
+    # una copia filtrada de la base no sirve para suplantar sesiones.
+    refresh_token_hash: str = Field(unique=True, index=True)
+    # Rotación: cada refresh emite un token nuevo. Se recuerda el anterior para
+    # detectar si alguien reutiliza uno ya rotado (señal de robo).
+    previous_refresh_token_hash: Optional[str] = Field(default=None, index=True)
+    rotated_at: Optional[datetime] = Field(default=None)
     device_info: Optional[str] = Field(default=None)
     expires_at: datetime
     is_revoked: bool = Field(default=False)
