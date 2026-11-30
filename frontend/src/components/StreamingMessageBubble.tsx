@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 import ReactMarkdown from 'react-markdown';
+import { markdownComponents } from '../lib/markdownComponents';
 import { useAuthStore } from '../store/authStore';
 import axios from 'axios';
 import type { MessageRead } from '../types/message';
@@ -24,20 +25,6 @@ async function getFreshToken(): Promise<string> {
   } catch { /* keep current token */ }
   return token;
 }
-
-const markdownComponents = {
-  p: ({ node, ...props }: any) => <p className="mb-3 last:mb-0" {...props} />,
-  em: ({ node, ...props }: any) => <em className="text-bronze/90 italic" {...props} />,
-  strong: ({ node, ...props }: any) => <strong className="font-bold text-bronze-light" {...props} />,
-  ul: ({ node, ...props }: any) => <ul className="list-disc pl-5 mb-3" {...props} />,
-  ol: ({ node, ...props }: any) => <ol className="list-decimal pl-5 mb-3" {...props} />,
-  li: ({ node, ...props }: any) => <li className="mb-1" {...props} />,
-  a: ({ node, ...props }: any) => <a className="text-bronze underline hover:text-bronze-light" {...props} />,
-  code: ({ node, inline, ...props }: any) =>
-    inline
-      ? <code className="bg-white/5 rounded px-1.5 py-0.5 font-mono text-sm" {...props} />
-      : <pre className="bg-white/5 p-3 rounded my-3 overflow-x-auto"><code className="font-mono text-sm" {...props} /></pre>,
-};
 
 // ── Props ────────────────────────────────────────────────────────────────────
 

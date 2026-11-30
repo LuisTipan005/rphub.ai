@@ -1,7 +1,7 @@
-import { Outlet, NavLink, useNavigate, Link } from 'react-router-dom';
+import { Outlet, NavLink, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
-import { Book, Settings, Users, Menu, X, Compass, MessageSquare, Rss, Map } from 'lucide-react';
-import { useState } from 'react';
+import { Book, Settings, Users, Menu, X, Compass, Rss, Map } from 'lucide-react';
+import { Suspense, useState } from 'react';
 import { useChats } from '../hooks/useChats';
 import { useCharacters } from '../hooks/useCharacters';
 import type { ChatRead } from '../types/chat';
@@ -15,7 +15,6 @@ const getImageUrl = (url: string | null | undefined) => {
 
 export default function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const navigate = useNavigate();
   const user = useAuthStore(state => state.user);
 
   const { data: chats } = useChats();
@@ -154,7 +153,10 @@ export default function Layout() {
 
       {/* Main content pane */}
       <main className="flex-1 overflow-y-auto w-full relative z-0 bg-transparent">
-        <Outlet />
+        {/* Las páginas se cargan bajo demanda (React.lazy en App.tsx) */}
+        <Suspense fallback={<div className="h-full flex items-center justify-center text-textWarm/60">Cargando...</div>}>
+          <Outlet />
+        </Suspense>
       </main>
       
       {/* Scrollbar styles to hide/make elegant standard scrollbars if needed */}

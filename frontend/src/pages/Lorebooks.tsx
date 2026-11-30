@@ -13,6 +13,7 @@ import { LorebookFormModal } from '../components/LorebookFormModal';
 import { LorebookEntryFormModal } from '../components/LorebookEntryFormModal';
 import { Plus, Edit2, Trash2, Book, ArrowLeft, AlignLeft } from 'lucide-react';
 import type { LorebookRead, LorebookCreate, LorebookUpdate, LorebookEntryRead, LorebookEntryCreate } from '../types/lorebook';
+import { VISIBILITY_OPTIONS } from '../types/lorebook';
 
 export default function Lorebooks() {
   const { data: lorebooks, isLoading: isLoadingLorebooks } = useLorebooks();
@@ -288,6 +289,13 @@ export default function Lorebooks() {
                 <div className="flex items-center gap-3">
                   <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-stone-800 text-stone-400 border border-stone-700">
                     {(lb as any).entries_count || 0} entradas
+                  </span>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium border ${
+                    lb.visibility === 'public'
+                      ? 'bg-bronze/10 text-bronze border-bronze/30'
+                      : 'bg-stone-800 text-stone-400 border-stone-700'
+                  }`}>
+                    {VISIBILITY_OPTIONS.find(o => o.value === lb.visibility)?.short ?? 'Privado'}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/80"></span>

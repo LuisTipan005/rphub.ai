@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Users, Check, Loader2 } from 'lucide-react';
-import type { LorebookRead, LorebookCreate } from '../types/lorebook';
+import { VISIBILITY_OPTIONS } from '../types/lorebook';
+import type { LorebookRead, LorebookCreate, Visibility } from '../types/lorebook';
 import { useCharacters, useLinkCharacterLorebook, useUnlinkCharacterLorebook } from '../hooks/useCharacters';
 import { useLorebookCharacters } from '../hooks/useLorebooks';
 
@@ -16,6 +17,7 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
   const [formData, setFormData] = useState({
     name: '',
     description: '',
+    visibility: 'private' as Visibility,
   });
 
   const { data: allCharacters } = useCharacters();
@@ -29,9 +31,10 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
         setFormData({
           name: lorebook.name || '',
           description: lorebook.description || '',
+          visibility: lorebook.visibility || 'private',
         });
       } else {
-        setFormData({ name: '', description: '' });
+        setFormData({ name: '', description: '', visibility: 'private' });
       }
     }
   }, [isOpen, lorebook]);
@@ -49,7 +52,7 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
     }
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
   };
@@ -100,6 +103,26 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
                 className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all resize-y"
                 placeholder="Reglas del mundo, corporaciones, implantes..."
               />
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="visibility" className="block text-xs font-mono tracking-widest uppercase text-muted">Visibilidad</label>
+              <select
+                id="visibility"
+                name="visibility"
+                value={formData.visibility}
+                onChange={handleChange}
+                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all appearance-none"
+              >
+                {VISIBILITY_OPTIONS.map(opt => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+              <p className="text-[10px] text-muted">
+                {formData.visibility === 'private'
+                  ? 'Solo tú puedes usarlo. Si lo cambias a privado, deja de inyectarse en los chats de otros usuarios.'
+                  : 'Otros podrán vincularlo a sus personajes y chats, pero solo tú puedes editarlo.'}
+              </p>
             </div>
 
             {/* Personajes Vinculados — solo al editar */}

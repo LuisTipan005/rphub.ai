@@ -4,15 +4,77 @@ import { client } from '../lib/api/client';
 import { useAuthStore } from '../store/authStore';
 import { Search } from 'lucide-react';
 
-function clamp(val: number, min: number, max: number) {
-  return Math.min(Math.max(val, min), max);
-}
+// Curva suave (arranca y frena despacio) en lugar de un avance lineal y mecánico.
+const smoothstep = (t: number) => t * t * (3 - 2 * t);
 
 function interpolate(progress: number, start: number, end: number) {
   if (progress <= start) return 0;
   if (progress >= end) return 1;
-  return (progress - start) / (end - start);
+  return smoothstep((progress - start) / (end - start));
 }
+
+/**
+ * Progreso del scroll (0–1) con inercia: el valor "persigue" la posición real del scroll
+ * en cada frame en vez de saltar con ella. Así cada clic de la rueda del ratón (que mueve
+ * la página a saltos de ~100px) se convierte en un movimiento continuo.
+ * Se actualiza como mucho una vez por frame y se detiene cuando alcanza el destino.
+ */
+function useSmoothScrollProgress(timeConstantMs = 180) {
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let target = 0;
+    let current = 0;
+    let frame = 0;
+    let lastTime = 0;
+
+    const readTarget = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      target = max > 0 ? Math.min(Math.max(window.scrollY / max, 0), 1) : 0;
+    };
+
+    const tick = (time: number) => {
+      // Suavizado basado en tiempo: se comporta igual a 60 Hz que a 120/144 Hz
+      const dt = lastTime ? time - lastTime : 16;
+      lastTime = time;
+      const delta = target - current;
+      if (reduceMotion || Math.abs(delta) < 0.0004) {
+        current = target;
+        frame = 0;
+        lastTime = 0;
+      } else {
+        current += delta * (1 - Math.exp(-dt / timeConstantMs));
+        frame = requestAnimationFrame(tick);
+      }
+      setProgress(current);
+    };
+
+    const onScroll = () => {
+      readTarget();
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+
+    // Si se recarga la página a mitad del recorrido, empezar ahí sin animar
+    readTarget();
+    current = target;
+    setProgress(current);
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [timeConstantMs]);
+
+  return progress;
+}
+
+// Las capas transparentes no se pintan ni reciben clics (antes el botón invisible
+// de la última sección se podía pulsar desde el principio de la página).
+const stageVisibility = (opacity: number) => (opacity > 0.001 ? 'visible' : 'hidden') as 'visible' | 'hidden';
 
 function getOpacity(progress: number, fadeInStart: number, fadeInEnd: number, fadeOutStart: number, fadeOutEnd: number) {
   if (progress < fadeInStart || progress > fadeOutEnd) return 0;
@@ -38,26 +100,14 @@ const floatingImages = [
 ];
 
 export default function Login() {
-  const [progress, setProgress] = useState(0);
+  const progress = useSmoothScrollProgress();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  
+
   const status = useAuthStore(state => state.status);
 
-  useEffect(() => {
-    const handleScroll = () => {
-      const height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-      if (height > 0) {
-        setProgress(Math.min(Math.max(window.scrollY / height, 0), 1));
-      }
-    };
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    handleScroll();
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
   if (status === 'authenticated') {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/characters" replace />;
   }
 
   // Pre-calculate opacity and transforms for stages
@@ -106,25 +156,26 @@ export default function Login() {
         </div>
       </header>
 
-      {/* 400vh container for scroll height */}
-      <div className="h-[400vh] relative w-full">
+      {/* Altura del recorrido: más alto = cada sección dura más scroll */}
+      <div className="h-[500vh] relative w-full">
         
         {/* Sticky Viewport */}
         <div className="sticky top-0 h-screen w-full overflow-hidden flex items-center justify-center">
           
           {/* Subtle Warm Atmospheric Glow (Stage 3+) */}
           <div 
-            className="absolute inset-0 transition-opacity duration-75 pointer-events-none z-0"
+            className="absolute inset-0 pointer-events-none z-0"
             style={{ 
               opacity: bgGlowOpacity,
+              visibility: stageVisibility(bgGlowOpacity),
               background: 'radial-gradient(ellipse 60% 60% at 50% 50%, rgba(139, 111, 71, 0.15), transparent 70%)'
             }}
           />
 
           {/* STAGE 1: Universe of Characters */}
           <div 
-            className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
-            style={{ opacity: stage1Opacity }}
+            className="absolute inset-0 flex items-center justify-center pointer-events-none z-10 will-change-[opacity]"
+            style={{ opacity: stage1Opacity, visibility: stageVisibility(stage1Opacity) }}
           >
             <h2 className="font-display text-4xl md:text-6xl lg:text-7xl font-medium tracking-tight text-center max-w-4xl px-4 drop-shadow-2xl">
               Historias sin límites.<br />Personajes vivos.
@@ -145,7 +196,7 @@ export default function Login() {
                     transform: `translate(-50%, -50%) translate(${xDir * stage1Drift}px, ${yDir * stage1Drift}px) scale(${scale})`,
                   }}
                 >
-                  <img src={img.src} alt="" className="w-full h-full object-cover" />
+                  <img src={img.src} alt="" decoding="async" className="w-full h-full object-cover" />
                   <div className="absolute inset-0 bg-[#12100E]/20" />
                 </div>
               );
@@ -154,8 +205,8 @@ export default function Login() {
 
           {/* STAGE 2: The Philosophy */}
           <div 
-            className="absolute inset-0 flex items-center justify-center px-4 pointer-events-none z-20"
-            style={{ opacity: stage2Opacity, transform: `scale(${0.95 + interpolate(progress, 0.2, 0.4)*0.05})` }}
+            className="absolute inset-0 flex items-center justify-center px-4 pointer-events-none z-20 will-change-[opacity,transform]"
+            style={{ opacity: stage2Opacity, visibility: stageVisibility(stage2Opacity), transform: `scale(${0.95 + interpolate(progress, 0.2, 0.4)*0.05})` }}
           >
             <div className="text-center max-w-3xl space-y-6">
               <p className="font-display text-2xl md:text-4xl leading-relaxed text-[#A89F8C]">
@@ -169,8 +220,8 @@ export default function Login() {
 
           {/* STAGE 3: The Atmosphere / Immersion */}
           <div 
-            className="absolute inset-0 flex items-center justify-center px-4 pointer-events-none z-30"
-            style={{ opacity: stage3Opacity }}
+            className="absolute inset-0 flex items-center justify-center px-4 pointer-events-none z-30 will-change-[opacity]"
+            style={{ opacity: stage3Opacity, visibility: stageVisibility(stage3Opacity) }}
           >
             <div className="relative w-full h-full max-w-5xl">
               <span className="absolute top-[25%] left-[10%] md:left-[20%] font-display text-3xl md:text-6xl text-[#E8E1D3]/80 drop-shadow-lg" style={{ transform: `translateY(${interpolate(progress, 0.4, 0.6)*-50}px)` }}>Drama.</span>
@@ -182,8 +233,8 @@ export default function Login() {
 
           {/* STAGE 4: The Invitation */}
           <div 
-            className="absolute inset-0 flex items-center justify-center px-4 pointer-events-none z-40"
-            style={{ opacity: stage4Opacity, transform: `scale(${0.95 + interpolate(progress, 0.6, 0.8)*0.05})` }}
+            className="absolute inset-0 flex items-center justify-center px-4 pointer-events-none z-40 will-change-[opacity,transform]"
+            style={{ opacity: stage4Opacity, visibility: stageVisibility(stage4Opacity), transform: `scale(${0.95 + interpolate(progress, 0.6, 0.8)*0.05})` }}
           >
             <div className="text-center max-w-4xl flex flex-col items-center">
               <h2 className="font-display text-4xl md:text-6xl leading-tight text-[#E8E1D3] drop-shadow-xl mb-6">
@@ -199,8 +250,8 @@ export default function Login() {
 
           {/* STAGE 5: The Call to Action */}
           <div 
-            className="absolute inset-0 flex items-center justify-center px-4 pointer-events-none z-50"
-            style={{ opacity: stage5Opacity }}
+            className="absolute inset-0 flex items-center justify-center px-4 pointer-events-none z-50 will-change-[opacity]"
+            style={{ opacity: stage5Opacity, visibility: stageVisibility(stage5Opacity) }}
           >
             <div className="text-center flex flex-col items-center pointer-events-auto" style={{ transform: `translateY(${(1 - stage5Opacity) * 40}px)` }}>
               <h2 className="font-display text-5xl md:text-7xl leading-tight text-[#E8E1D3] drop-shadow-2xl mb-10">
@@ -256,7 +307,7 @@ function AuthModal({ mode, onClose, onSwitchMode }: { mode: 'login'|'register', 
         const userRes = await client.get('/users/me');
         useAuthStore.getState().setUser(userRes.data);
         useAuthStore.getState().setStatus('authenticated');
-        navigate('/dashboard');
+        navigate('/characters');
       } else {
         // Handle Register logic
         await client.post('/auth/register', { email, username, password });
@@ -266,9 +317,9 @@ function AuthModal({ mode, onClose, onSwitchMode }: { mode: 'login'|'register', 
         const userRes = await client.get('/users/me');
         useAuthStore.getState().setUser(userRes.data);
         useAuthStore.getState().setStatus('authenticated');
-        navigate('/dashboard');
+        navigate('/characters');
       }
-    } catch (err: any) {
+    } catch {
       setError(mode === 'login' ? 'Credenciales inválidas o error en el servidor.' : 'Error al registrar la cuenta.');
     } finally {
       setLoading(false);

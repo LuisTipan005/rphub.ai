@@ -8,11 +8,13 @@ import type {
   LorebookEntryUpdate 
 } from "../types/lorebook";
 
-export const useLorebooks = () => {
+// includePublic: añade los lorebooks públicos de otros usuarios (para vincularlos).
+// La clave empieza por "lorebooks", así que las invalidaciones existentes también la refrescan.
+export const useLorebooks = ({ includePublic = false }: { includePublic?: boolean } = {}) => {
   return useQuery<LorebookRead[]>({
-    queryKey: ["lorebooks"],
+    queryKey: ["lorebooks", { includePublic }],
     queryFn: async () => {
-      const res = await client.get("/lorebooks/");
+      const res = await client.get("/lorebooks/", { params: includePublic ? { include_public: true } : undefined });
       return res.data;
     },
     staleTime: 5 * 60 * 1000,

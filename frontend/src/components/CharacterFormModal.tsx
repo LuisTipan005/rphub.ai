@@ -3,6 +3,8 @@ import { X, Upload, BookOpen, Check, Loader2 } from 'lucide-react';
 import type { CharacterRead, CharacterCreate, CharacterUpdate } from '../types/character';
 import { useTags } from '../hooks/useTags';
 import { useLorebooks } from '../hooks/useLorebooks';
+import { useAuthStore } from '../store/authStore';
+import type { LorebookRead } from '../types/lorebook';
 import {
   useCharacterLorebooks,
   useLinkCharacterLorebook,
@@ -31,8 +33,10 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
   });
 
   const { data: allTags } = useTags();
-  const { data: allLorebooks } = useLorebooks();
-  
+  // Los tuyos + los públicos de otros usuarios
+  const { data: availableLorebooks } = useLorebooks({ includePublic: true });
+  const currentUserId = useAuthStore((s) => s.user?.id);
+
   // Only fetch existing lorebooks when editing an existing character
   const { data: linkedLorebooks } = useCharacterLorebooks(character?.id);
   const linkLorebook = useLinkCharacterLorebook();
@@ -73,6 +77,13 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
   if (!isOpen) return null;
 
   const linkedLorebookIds = new Set((linkedLorebooks ?? []).map(lb => lb.id));
+  // Un lorebook ajeno vinculado que su dueño volvió privado ya no sale en el listado:
+  // lo añadimos igualmente para que se pueda desvincular.
+  const availableIds = new Set((availableLorebooks ?? []).map(lb => lb.id));
+  const allLorebooks: LorebookRead[] = [
+    ...(availableLorebooks ?? []),
+    ...(linkedLorebooks ?? []).filter(lb => !availableIds.has(lb.id)),
+  ];
 
   const handleLorebookToggle = (lorebookId: string) => {
     if (!character?.id) return; // can only link after character is created
@@ -310,10 +321,12 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
                   <span className="text-[10px] text-muted">{linkedLorebookIds.size} vinculado{linkedLorebookIds.size !== 1 ? 's' : ''}</span>
                 </div>
 
-                {allLorebooks && allLorebooks.length > 0 ? (
+                {allLorebooks.length > 0 ? (
                   <div className="grid grid-cols-1 gap-2">
                     {allLorebooks.map(lb => {
                       const isLinked = linkedLorebookIds.has(lb.id);
+                      const isOthers = lb.user_id !== currentUserId;
+                      const isUnavailable = isOthers && lb.visibility === 'private';
                       return (
                         <button
                           key={lb.id}
@@ -329,7 +342,16 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
                           <div className="flex items-center gap-3">
                             <BookOpen size={14} className={isLinked ? 'text-bronze' : 'text-muted/50'} />
                             <div>
-                              <p className="text-sm font-body font-medium">{lb.name}</p>
+                              <p className="text-sm font-body font-medium flex items-center gap-2">
+                                {lb.name}
+                                {isOthers && (
+                                  <span className={`text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded border ${
+                                    isUnavailable ? 'border-rust/40 text-rust' : 'border-bronze/30 text-bronze'
+                                  }`}>
+                                    {isUnavailable ? 'Ya no disponible' : 'Público · otro autor'}
+                                  </span>
+                                )}
+                              </p>
                               {lb.description && (
                                 <p className="text-[11px] text-muted mt-0.5 truncate max-w-xs">{lb.description}</p>
                               )}
@@ -347,7 +369,7 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
                 ) : (
                   <div className="text-center py-6 border border-dashed border-white/8 rounded-lg">
                     <BookOpen size={20} className="mx-auto mb-2 text-muted/40" />
-                    <p className="text-xs text-muted">No tienes lorebooks creados todavía.</p>
+                    <p className="text-xs text-muted">No hay lorebooks disponibles todavía.</p>
                   </div>
                 )}
                 <p className="text-[10px] text-muted">Los lorebooks vinculados se inyectarán semánticamente en todos los chats con este personaje.</p>
