@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 import logging
 
+from app.config import CORS_ALLOWED_ORIGINS
 from app.core.exceptions import AppException
 from app.core.exception_handlers import app_exception_handler
 from app.core.middlewares import LoggingMiddleware, RequestIDMiddleware
@@ -14,13 +15,7 @@ app.add_exception_handler(AppException, app_exception_handler)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173", 
-        "http://192.168.1.2:5173", 
-        "http://192.168.1.5:5173", 
-        "http://192.168.1.6:5173", 
-        "http://192.168.1.7:5173"
-    ],
+    allow_origins=CORS_ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -40,10 +35,8 @@ app.include_router(models.router, prefix="/api/models")
 app.include_router(posts.router, prefix="/api")
 app.include_router(scenarios.router, prefix="/api/scenarios")
 
-import os
-from fastapi.staticfiles import StaticFiles
+from app.core.file_utils import UPLOAD_DIR
 
-# Crear carpeta de subidas por si no existe
-os.makedirs("uploads", exist_ok=True)
-# Servir la carpeta estáticamente
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+# Misma carpeta donde file_utils guarda los archivos (backend/uploads), sin depender del cwd
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
