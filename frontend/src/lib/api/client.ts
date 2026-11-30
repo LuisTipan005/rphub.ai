@@ -6,6 +6,15 @@ export const client = axios.create({
   withCredentials: true,
 });
 
+export async function restoreAccessToken(): Promise<string | null> {
+  const response = await axios.post<{ access_token: string }>(
+    "/auth/refresh",
+    {},
+    { baseURL: client.defaults.baseURL, withCredentials: true, params: { optional: true } },
+  );
+  return response.status === 204 ? null : response.data.access_token;
+}
+
 let refreshPromise: Promise<string> | null = null;
 
 client.interceptors.request.use((config) => {

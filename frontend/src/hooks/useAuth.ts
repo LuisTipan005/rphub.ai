@@ -1,36 +1,36 @@
 import { useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { client } from "../lib/api/client";
+import { client, restoreAccessToken } from "../lib/api/client";
 import { useAuthStore } from "../store/authStore";
 import type { UserRead } from "../types/user";
 
 export const useAuth = () => {
-  const setStatus = useAuthStore((state) => state.setStatus);
-  const setUser = useAuthStore((state) => state.setUser);
-  
-  const { data: user, isLoading, error } = useQuery<UserRead>({
+  const status = useAuthStore((state) => state.status);
+  const { data: user, error } = useQuery<UserRead | null>({
     queryKey: ["currentUser"],
+    enabled: status === "loading",
     queryFn: async () => {
-      const response = await client.get("/users/me");
+      const token = await restoreAccessToken();
+      const auth = useAuthStore.getState();
+      if (!token || auth.status !== "loading") return null;
+      auth.setAccessToken(token);
+      const response = await client.get<UserRead>("/users/me");
       return response.data;
     },
-    retry: false, // Don't retry auth queries, if it fails after interceptor tries to refresh, we are out
-    staleTime: 30 * 1000,
+    retry: false,
   });
 
-  // Sync state with Zustand
   useEffect(() => {
-    if (user && useAuthStore.getState().user?.id !== user.id) {
-      setUser(user);
-      setStatus("authenticated");
-    }
+    const auth = useAuthStore.getState();
+    if (auth.status !== "loading") return;
 
-    if (error && useAuthStore.getState().status !== "unauthenticated") {
-      setStatus("unauthenticated");
+    if (user) {
+      auth.setUser(user);
+      auth.setStatus("authenticated");
+    } else if (user === null || error) {
+      auth.logout();
     }
-  }, [user, error, setUser, setStatus]);
-
-  return { user, isLoading, error };
+  }, [user, error]);
 };
 
 export const useUpdateUserAvatar = () => {
