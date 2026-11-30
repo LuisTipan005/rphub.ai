@@ -14,6 +14,8 @@ venv/
 # Logs y depuración
 *.log
 backend/*.txt
+!backend/requirements.txt
+!backend/requirements-dev.txt
 debug_*.txt
 
 # Base de datos vectorial y almacenamiento local
@@ -29,3 +31,13 @@ dist/
 .obsidian/workspace.json
 .obsidian/workspace-mobile.json
 .obsidian/cache/
+
+# Archivos subidos por usuarios (avatares): datos, no código
+backend/uploads/
+uploads/
+
+# Grafo de Obsidian autogenerado por generate_obsidian_graph.py
+Obsidian_Structure_Graph/
+
+# Tests
+.pytest_cache/
