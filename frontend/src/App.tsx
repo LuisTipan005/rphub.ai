@@ -1,23 +1,31 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './hooks/useAuth';
 import { ProtectedRoute } from './components/ProtectedRoute';
-
-// Layout & Pages
 import Layout from './components/Layout';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import Characters from './pages/Characters';
-import ChatView from './pages/ChatView';
-import Lorebooks from './pages/Lorebooks';
-import Settings from './pages/Settings';
-import Feed from './pages/Feed';
-import Scenarios from './pages/Scenarios';
-import Lobby from './pages/Lobby';
+
+// Cada página se descarga como un archivo JS aparte, solo cuando se visita
+// (code splitting). El Suspense de las rutas protegidas está en Layout, para que
+// la barra lateral no desaparezca mientras carga la página.
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const Characters = lazy(() => import('./pages/Characters'));
+const ChatView = lazy(() => import('./pages/ChatView'));
+const Lorebooks = lazy(() => import('./pages/Lorebooks'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Feed = lazy(() => import('./pages/Feed'));
+const Scenarios = lazy(() => import('./pages/Scenarios'));
+const Lobby = lazy(() => import('./pages/Lobby'));
+
+const FullScreenLoader = () => (
+  <div className="min-h-screen bg-background flex items-center justify-center text-textWarm">Cargando...</div>
+);
 
 function App() {
   useAuth(); // Mantiene sincronizado Zustand con el estado real del backend
 
   return (
+    <Suspense fallback={<FullScreenLoader />}>
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
@@ -40,6 +48,7 @@ function App() {
       {/* Redirect global para raíz o rutas desconocidas no logueadas */}
       <Route path="/" element={<Navigate to="/characters" replace />} />
     </Routes>
+    </Suspense>
   );
 }
 

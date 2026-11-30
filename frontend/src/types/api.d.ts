@@ -361,7 +361,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Lorebooks */
+        /**
+         * Get Lorebooks
+         * @description Por defecto, solo los tuyos. `?include_public=true` añade los públicos de otros usuarios (para vincularlos).
+         */
         get: operations["get_lorebooks_api_lorebooks__get"];
         put?: never;
         /** Create Lorebook */
@@ -861,26 +864,17 @@ export interface components {
     schemas: {
         /** Body_upload_avatar_api_characters__character_id__avatar_post */
         Body_upload_avatar_api_characters__character_id__avatar_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_upload_avatar_api_personas__persona_id__avatar_post */
         Body_upload_avatar_api_personas__persona_id__avatar_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_upload_avatar_api_users_me_avatar_post */
         Body_upload_avatar_api_users_me_avatar_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** CharacterCreate */
@@ -1137,6 +1131,8 @@ export interface components {
             name: string;
             /** Description */
             description?: string | null;
+            /** @default private */
+            visibility: components["schemas"]["VisibilityEnum"];
         };
         /** LorebookEntryCreate */
         LorebookEntryCreate: {
@@ -1199,6 +1195,7 @@ export interface components {
             name: string;
             /** Description */
             description: string | null;
+            visibility: components["schemas"]["VisibilityEnum"];
             /**
              * Created At
              * Format: date-time
@@ -1221,6 +1218,7 @@ export interface components {
             name?: string | null;
             /** Description */
             description?: string | null;
+            visibility?: components["schemas"]["VisibilityEnum"] | null;
         };
         /** MemoryCreate */
         MemoryCreate: {
@@ -1688,7 +1686,16 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
         };
+        /**
+         * VisibilityEnum
+         * @enum {string}
+         */
+        VisibilityEnum: "private" | "unlisted" | "public";
     };
     responses: never;
     parameters: never;
@@ -2576,7 +2583,9 @@ export interface operations {
     };
     get_lorebooks_api_lorebooks__get: {
         parameters: {
-            query?: never;
+            query?: {
+                include_public?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2590,6 +2599,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LorebookRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
