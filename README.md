@@ -97,6 +97,25 @@ Qué cubren:
 
 ---
 
+### Tests del frontend
+
+Tests unitarios y de componentes con [Vitest](https://vitest.dev) y Testing Library, en jsdom. No necesitan el backend: las peticiones se simulan.
+
+```sh
+cd frontend
+npm test              # una pasada
+npm run test:watch    # se repiten al guardar
+```
+
+Qué cubren:
+
+- [`client.test.ts`](frontend/src/lib/api/client.test.ts): renovación de sesión ante un 401 o un 403. Varias peticiones a la vez comparten una sola renovación, algo imprescindible con la rotación del refresh token. Si la renovación falla, se cierra la sesión, y nunca entra en bucle.
+- [`StreamingMessageBubble.test.tsx`](frontend/src/components/StreamingMessageBubble.test.tsx): fragmentos del stream, `429`, fallo del modelo a mitad de respuesta, corte de conexión y cancelación al salir del chat.
+- [`streamErrors.test.ts`](frontend/src/lib/api/streamErrors.test.ts): qué mensaje ve el usuario en cada error del stream. Nunca se muestran detalles técnicos.
+- [`Login.test.tsx`](frontend/src/pages/Login.test.tsx): inicio de sesión y registro, credenciales incorrectas, `429`, correo ya registrado y botón desactivado mientras espera.
+- [`usePaginatedList.test.tsx`](frontend/src/hooks/usePaginatedList.test.tsx): "Cargar más", fin de la lista y duplicados entre páginas.
+- [`deletionConfirm.test.ts`](frontend/src/lib/deletionConfirm.test.ts): el aviso de qué se borra en cascada al eliminar un personaje o una persona.
+
 ### Prueba de navegador
 
 El job de navegador de GitHub Actions ejecuta Playwright en Chromium contra la

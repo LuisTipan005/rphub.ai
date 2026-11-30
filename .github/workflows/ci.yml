@@ -64,7 +64,7 @@ jobs:
           TEST_DATABASE_URL: postgresql://rphub:rphub@127.0.0.1:5432/rphub_tests
 
   frontend:
-    name: Frontend (lint + tipos + build)
+    name: Frontend (lint + tests + tipos + build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -83,6 +83,9 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      - name: Tests (Vitest)
+        run: npm test
 
       # `build` ejecuta `tsc -b` antes de `vite build`, así que también comprueba los tipos
       - name: Tipos + build
