@@ -8,6 +8,7 @@ from app.schemas.user_schema import UserCreate, UserRead
 from app.services import auth_service
 from app.repositories import user_repository
 from app.core.exceptions import AppException, InvalidRefreshTokenException
+from app.core.rate_limit import limit_login, limit_register
 
 router = APIRouter(tags=["Auth"])
 
@@ -15,7 +16,7 @@ class LoginRequest(BaseModel):
     email: str
     password: str
 
-@router.post("/register", response_model=UserRead)
+@router.post("/register", response_model=UserRead, dependencies=[Depends(limit_register)])
 def register(user_in: UserCreate, session: Session = Depends(get_session)):
     # Validamos duplicados primero
     if user_repository.get_user_by_email(session, user_in.email):
@@ -26,7 +27,7 @@ def register(user_in: UserCreate, session: Session = Depends(get_session)):
     user = auth_service.register_user(session, user_create=user_in)
     return user
 
-@router.post("/login")
+@router.post("/login", dependencies=[Depends(limit_login)])
 def login(login_req: LoginRequest, response: Response, session: Session = Depends(get_session)):
     # Pasamos un device_info estático por ahora
     access_token, refresh_token = auth_service.login(

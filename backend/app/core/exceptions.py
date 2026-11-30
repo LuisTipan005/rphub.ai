@@ -56,6 +56,11 @@ class LLMProviderException(AppException):
     def __init__(self):
         super().__init__(502, "LLM_PROVIDER_ERROR", "Error del proveedor de IA.")
 
+class RateLimitException(AppException):
+    def __init__(self, message: str, retry_after: int):
+        super().__init__(429, "RATE_LIMITED", message)
+        self.retry_after = retry_after  # segundos; se envía en la cabecera Retry-After
+
 class NoConversationHistoryException(AppException):
     def __init__(self):
         super().__init__(400, "NO_CONVERSATION_HISTORY", "Necesitas tener al menos una conversación con este personaje.")

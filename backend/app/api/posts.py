@@ -4,6 +4,7 @@ from sqlmodel import Session
 
 from app.db.postgres import get_session
 from app.core.security import get_current_user
+from app.core.rate_limit import limit_llm
 from app.models.user import User
 from app.models.character import Character
 from app.models.persona import Persona
@@ -83,7 +84,7 @@ def list_posts(
     ]
 
 
-@router.post("/characters/{character_id}/posts", response_model=PostRead, status_code=status.HTTP_201_CREATED)
+@router.post("/characters/{character_id}/posts", response_model=PostRead, status_code=status.HTTP_201_CREATED, dependencies=[Depends(limit_llm)])
 def create_post(
     character_id: uuid.UUID,
     body: PostCreate,
@@ -147,7 +148,7 @@ def list_comments(
     return [_enrich_comment(c, session) for c in comments]
 
 
-@router.post("/posts/{post_id}/comments", response_model=list[PostCommentRead], status_code=status.HTTP_201_CREATED)
+@router.post("/posts/{post_id}/comments", response_model=list[PostCommentRead], status_code=status.HTTP_201_CREATED, dependencies=[Depends(limit_llm)])
 def add_comment(
     post_id: uuid.UUID,
     body: PostCommentCreate,

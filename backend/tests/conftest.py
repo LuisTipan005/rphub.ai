@@ -89,6 +89,15 @@ def _save(*objs) -> None:
         s.commit()
 
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    """Cada test empieza con los contadores de rate limiting a cero."""
+    from app.core.rate_limit import ALL_LIMITERS
+    for limiter in ALL_LIMITERS:
+        limiter.reset()
+    yield
+
+
 @pytest.fixture
 def session():
     with Session(engine) as s:

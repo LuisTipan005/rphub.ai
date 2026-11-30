@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlmodel import Session
 
 from app.db.postgres import get_session
+from app.core.rate_limit import limit_llm
 from app.core.security import get_current_user
 from app.models.user import User
 from app.schemas.chat_schema import ChatCreate, ChatRead, ChatUpdate
@@ -70,7 +71,7 @@ def get_messages(
 
 from fastapi.responses import StreamingResponse
 
-@router.post("/{chat_id}/messages")
+@router.post("/{chat_id}/messages", dependencies=[Depends(limit_llm)])
 def send_message(chat_id: uuid.UUID, message_in: MessageCreate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
     from app.services import message_service
     # Validación + RAG + filas en BD ahora (los errores salen como HTTP normales).
@@ -90,7 +91,7 @@ def delete_message(chat_id: uuid.UUID, message_id: uuid.UUID, session: Session =
     message_service.delete_message(session, current_user.id, chat_id, message_id)
     return {"message": "Mensaje eliminado exitosamente"}
 
-@router.post("/{chat_id}/messages/{message_id}/swipe")
+@router.post("/{chat_id}/messages/{message_id}/swipe", dependencies=[Depends(limit_llm)])
 def swipe_message(chat_id: uuid.UUID, message_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
     from app.services import message_service
     job = message_service.prepare_swipe(session, current_user.id, chat_id, message_id)

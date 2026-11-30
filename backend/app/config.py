@@ -25,6 +25,19 @@ REFRESH_COOKIE_SECURE = _env_bool("REFRESH_COOKIE_SECURE", True)
 SQL_ECHO = _env_bool("SQL_ECHO", False)
 LLM_DEBUG_LOG = _env_bool("LLM_DEBUG_LOG", False)
 
+def _env_int(name: str, default: int) -> int:
+    value = os.getenv(name, str(default)).strip()
+    if not value.isdigit() or int(value) < 1:
+        raise ValueError(f"{name} debe ser un entero positivo")
+    return int(value)
+
+# Límites de peticiones (ver app/core/rate_limit.py)
+RATE_LIMIT_ENABLED = _env_bool("RATE_LIMIT_ENABLED", True)
+LOGIN_RATE_LIMIT_PER_MINUTE = _env_int("LOGIN_RATE_LIMIT_PER_MINUTE", 5)        # por IP
+REGISTER_RATE_LIMIT_PER_HOUR = _env_int("REGISTER_RATE_LIMIT_PER_HOUR", 5)      # por IP
+LLM_RATE_LIMIT_PER_MINUTE = _env_int("LLM_RATE_LIMIT_PER_MINUTE", 20)           # por usuario
+LLM_RATE_LIMIT_PER_DAY = _env_int("LLM_RATE_LIMIT_PER_DAY", 500)                # por usuario
+
 if not DATABASE_URL:
     raise ValueError("DATABASE_URL no está definido")
 if not JWT_SECRET_KEY:
