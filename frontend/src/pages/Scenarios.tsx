@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import type { ScenarioRead, ScenarioCreate, ScenarioUpdate } from '../types/scenario';
 
 export default function Scenarios() {
-  const { scenarios, isLoading, createScenario, isCreating, updateScenario, isUpdating, deleteScenario, isDeleting } = useScenarios();
+  const { scenarios, isLoading, createScenario, isCreating, updateScenario, isUpdating, deleteScenario } = useScenarios();
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingScenario, setEditingScenario] = useState<ScenarioRead | null>(null);

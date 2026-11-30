@@ -1,7 +1,7 @@
 """add_message_variants
 
 Revision ID: caa06ddcec2d
-Revises: 
+Revises: 109cc60e23d4
 Create Date: 2026-08-01 10:57:02.819734
 
 """
@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 
 # revision identifiers, used by Alembic.
 revision: str = 'caa06ddcec2d'
-down_revision: Union[str, Sequence[str], None] = None
+down_revision: Union[str, Sequence[str], None] = '109cc60e23d4'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -65,6 +65,7 @@ def upgrade() -> None:
 
     op.drop_column('messages', 'content')
     op.drop_column('messages', 'status')
+    op.execute(sa.text("UPDATE personas SET is_default = false WHERE is_default IS NULL"))
     op.alter_column('personas', 'is_default',
                existing_type=sa.BOOLEAN(),
                nullable=False,
@@ -79,8 +80,17 @@ def downgrade() -> None:
                existing_type=sa.BOOLEAN(),
                nullable=True,
                existing_server_default=sa.text('false'))
-    op.add_column('messages', sa.Column('status', postgresql.ENUM('pending', 'completed', 'failed', name='statusenum'), autoincrement=False, nullable=False))
-    op.add_column('messages', sa.Column('content', sa.VARCHAR(), autoincrement=False, nullable=True))
+    status = postgresql.ENUM('pending', 'completed', 'failed', name='statusenum', create_type=False)
+    status.create(op.get_bind(), checkfirst=True)
+    op.add_column('messages', sa.Column('status', status, server_default='pending', nullable=False))
+    op.add_column('messages', sa.Column('content', sa.String(), nullable=True))
+    op.execute(sa.text(
+        "UPDATE messages AS m SET content = v.content, status = CAST(v.status AS text)::statusenum "
+        "FROM (SELECT DISTINCT ON (message_id) message_id, content, status FROM message_variants "
+        "ORDER BY message_id, is_active DESC, swipe_index, id) AS v WHERE m.id = v.message_id"
+    ))
+    op.alter_column('messages', 'status', server_default=None)
     op.drop_index(op.f('ix_message_variants_message_id'), table_name='message_variants')
     op.drop_table('message_variants')
+    op.execute('DROP TYPE variantstatusenum')
     # ### end Alembic commands ###

@@ -6,7 +6,6 @@ import { usePersonas } from '../hooks/usePersonas';
 import { useCreateChat } from '../hooks/useChats';
 import { CharacterSelectModal } from '../components/CharacterSelectModal';
 import { ArrowLeft, Target, Users, Play, Loader } from 'lucide-react';
-import type { CharacterRead } from '../types/character';
 
 export default function Lobby() {
   const { scenarioId } = useParams<{ scenarioId: string }>();

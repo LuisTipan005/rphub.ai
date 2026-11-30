@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { X, Heart, MessageCircle, Send, Plus, BookOpen, Sparkles, Trash2, Loader, Hash, Camera, Battery, Wifi, Signal, MoreHorizontal, Bookmark } from "lucide-react";
+import { X, Heart, MessageCircle, Send, Plus, BookOpen, Trash2, Loader, Hash, Camera, Battery, Wifi, Signal, MoreHorizontal, Bookmark } from "lucide-react";
 import type { CharacterRead } from "../types/character";
 import type { PersonaRead } from "../types/persona";
 import type { PostRead, PostCommentRead } from "../types/post";
@@ -16,7 +16,6 @@ import { useAuthStore } from "../store/authStore";
 import { usePersonas } from "../hooks/usePersonas";
 import { useChats } from "../hooks/useChats";
 import { useScenarios } from "../hooks/useScenarios";
-import { ChevronDown } from "lucide-react";
 
 // ─────────────────────────────────────────────
 // Helpers
@@ -126,10 +125,9 @@ function PostCard({
   const [showComments, setShowComments] = useState(false);
   const [showInput, setShowInput] = useState(false);
   const [commentText, setCommentText] = useState("");
-  const [selectedPersonaId, setSelectedPersonaId] = useState<string | null>(null);
 
   const { data: personas = [] } = usePersonas();
-  const activePersona = personas.find((p) => p.id === selectedPersonaId) || personas.find((p) => p.is_default) || personas[0];
+  const activePersona = personas.find((p) => p.is_default) || personas[0];
 
   const { data: chats = [] } = useChats();
   const currentChat = chats.find(c => c.persona_id === activePersona?.id && c.character_id === character.id);

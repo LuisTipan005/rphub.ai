@@ -44,8 +44,8 @@ def generate_safe_filename(detected_type: str) -> str:
 
 async def save_upload_file(upload_file: UploadFile, folder: str, prefix_id: uuid.UUID) -> str:
     """
-    Guarda un archivo subido en la carpeta uploads/folder/
-    Retorna la URL relativa para guardar en la BD.
+    Saves uploaded file to uploads/folder/
+    Returns relative URL for DB storage.
     """
     contents = await validate_avatar_upload(upload_file)
     detected_type = verify_real_image_type(contents)

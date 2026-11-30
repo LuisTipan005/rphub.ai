@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { X, Users, Loader, Play } from 'lucide-react';
 import { useCharacters } from '../hooks/useCharacters';
 
@@ -17,7 +17,6 @@ const getImageUrl = (url: string | null | undefined) => {
 export function CharacterSelectModal({ isOpen, onClose, onSelect }: CharacterSelectModalProps) {
   const { data: characters = [], isLoading } = useCharacters();
 
-  const [isCreating, setIsCreating] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   if (!isOpen) return null;
@@ -39,7 +38,7 @@ export function CharacterSelectModal({ isOpen, onClose, onSelect }: CharacterSel
             <h2 className="text-xl font-display text-[#E8E1D3]">Selecciona un Personaje</h2>
             <p className="text-[#A89F8C] font-body text-sm mt-1">¿Con quién quieres jugar esta misión?</p>
           </div>
-          <button onClick={onClose} disabled={isCreating} className="text-muted hover:text-warm transition-colors disabled:opacity-50">
+          <button onClick={onClose} className="text-muted hover:text-warm transition-colors disabled:opacity-50">
             <X size={20} />
           </button>
         </div>
@@ -70,7 +69,6 @@ export function CharacterSelectModal({ isOpen, onClose, onSelect }: CharacterSel
                 <button
                   key={char.id}
                   onClick={() => handleSelectCharacter(char.id)}
-                  disabled={isCreating}
                   className="flex items-center gap-3 p-3 bg-[#252019] rounded-lg border border-white/5 hover:border-[#8B6F47]/50 hover:bg-[#8B6F47]/10 transition-all text-left group disabled:opacity-50 disabled:pointer-events-none"
                 >
                   <div className="w-12 h-12 rounded-full overflow-hidden bg-[#12100E] shrink-0 border border-white/10">

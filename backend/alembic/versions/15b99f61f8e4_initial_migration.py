@@ -216,4 +216,7 @@ def downgrade() -> None:
     op.drop_table('users')
     op.drop_index(op.f('ix_tags_name'), table_name='tags')
     op.drop_table('tags')
+    op.execute('DROP TYPE roleenum')
+    op.execute('DROP TYPE statusenum')
+    op.execute('DROP TYPE visibilityenum')
     # ### end Alembic commands ###
