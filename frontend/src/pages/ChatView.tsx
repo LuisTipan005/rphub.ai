@@ -293,12 +293,11 @@ export default function ChatView() {
             <MessageBubble
               key={msg.id || index}
               msg={msg}
-              index={index}
               chatId={chatId!}
               characterName={character?.name}
-              characterAvatarUrl={character?.avatar_url}
+              characterAvatarUrl={character?.avatar_url ?? undefined}
               personaName={persona?.name}
-              personaAvatarUrl={persona?.avatar_url}
+              personaAvatarUrl={persona?.avatar_url ?? undefined}
               isAnyStreaming={isStreaming}
               onDelete={msgId => deleteMessage({ chatId: chatId!, messageId: msgId })}
               onPin={(msgId, isPinned) => pinMessage({ chatId: chatId!, messageId: msgId, isPinned })}
@@ -320,7 +319,7 @@ export default function ChatView() {
               chatId={chatId!}
               userText={pendingUserText}
               characterName={character?.name}
-              characterAvatarUrl={character?.avatar_url}
+              characterAvatarUrl={character?.avatar_url ?? undefined}
               onUserMessageCreated={handleUserMessageCreated}
               onAssistantMessageCreated={handleAssistantMessageCreated}
               onDone={handleStreamDone}

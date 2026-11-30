@@ -26,7 +26,7 @@ function timeAgo(dateStr: string): string {
 }
 
 // ── Skins ────────────────────────────────────────────────────────
-function TwitterSkin({ post, character, onLike, onComment, showInput, setShowInput, text, setText, isPending, handleComment, activePersona }: any) {
+function TwitterSkin({ post, character, onLike, showInput, setShowInput, text, setText, isPending, handleComment, activePersona }: any) {
   const avatarUrl = getImageUrl(character.avatar_url);
   const handleStr = `@${character.name.toLowerCase().replace(/\s+/g, '_')}`;
 
@@ -88,7 +88,7 @@ function TwitterSkin({ post, character, onLike, onComment, showInput, setShowInp
   );
 }
 
-function InstagramSkin({ post, character, onLike, onComment, showInput, setShowInput, text, setText, isPending, handleComment, activePersona }: any) {
+function InstagramSkin({ post, character, onLike, showInput, setShowInput, text, setText, isPending, handleComment, activePersona }: any) {
   const avatarUrl = getImageUrl(character.avatar_url);
 
   return (

@@ -73,5 +73,6 @@ def downgrade() -> None:
     op.drop_table('post_comments')
     op.drop_index(op.f('ix_posts_character_id'), table_name='posts')
     op.drop_table('posts')
+    op.execute('DROP TYPE posttypeenum')
     # ### end Alembic commands ###
 

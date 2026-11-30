@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Camera } from 'lucide-react';
-import { useUploadPersonaAvatar } from '../hooks/usePersonas';
 import type { PersonaRead } from '../types/persona';
 import type { components } from '../types/api';
 
@@ -9,7 +8,7 @@ type PersonaCreate = components["schemas"]["PersonaCreate"];
 interface PersonaFormModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: PersonaCreate) => void;
+  onSubmit: (data: PersonaCreate, file: File | null) => void;
   persona?: PersonaRead | null;
   isPending: boolean;
 }
@@ -24,7 +23,6 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const uploadAvatar = useUploadPersonaAvatar();
 
   useEffect(() => {
     if (isOpen) {
@@ -59,22 +57,6 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
       setSelectedFile(file);
       setAvatarPreview(URL.createObjectURL(file));
     }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSubmit(formData);
-  };
-  
-  // This function is exposed via ref or callback in a more complex setup, 
-  // but since the parent creates the persona first, we'll let the parent handle the file upload
-  // Wait, no. The parent needs the file to upload it after creation.
-  // Actually, we can handle it here if we change onSubmit to return a promise, or just pass the file to the parent.
-  // Let's pass the file to the parent so the parent can sequence: Create -> Upload.
-  const handleFinalSubmit = (e: React.FormEvent) => {
-      e.preventDefault();
-      // We pass the selectedFile via an extended onSubmit, or handle it via a new prop.
-      // For simplicity, we can augment onSubmit to take a file.
   };
 
   return (
@@ -175,13 +157,7 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
           </button>
           <button
             type="button"
-            onClick={() => {
-                // To avoid changing props signature and creating cascade errors, we will just pass data to onSubmit,
-                // and we'll attach the selectedFile to a global window object or handle it via a custom event, 
-                // OR we can just redefine the prop type if we wanted to. 
-                // Let's just redefine the prop in the same file to accept the file!
-                (onSubmit as any)(formData, selectedFile);
-            }}
+            onClick={() => onSubmit(formData, selectedFile)}
             disabled={isPending || !formData.name.trim()}
             className="px-4 py-2 rounded font-body text-sm font-medium bg-bronze text-base transition-all hover:bg-bronze-light active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
           >

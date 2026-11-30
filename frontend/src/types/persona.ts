@@ -1,5 +1,3 @@
-import type { components } from "./api";
-
 export interface PersonaRead {
   id: string;
   user_id: string;

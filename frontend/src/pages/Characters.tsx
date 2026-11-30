@@ -38,8 +38,6 @@ export default function Characters() {
   const [activeCategory, setActiveCategory] = useState('#All');
 
   const quickFilters = ['✨ Populares', '🌸 Anime', '🚀 Sci-Fi', '👑 Fantasía', '🎭 Drama', '🎲 Aleatorio'];
-  const filterPills = ['#All', '#Anime', '#K-Pop', '#Sci-Fi', '#Medieval', '#Original'];
-
   const handleOpenModal = (char?: CharacterRead) => {
     setEditingCharacter(char || null);
     setIsModalOpen(true);

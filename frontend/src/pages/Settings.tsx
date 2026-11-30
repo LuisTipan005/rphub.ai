@@ -87,7 +87,7 @@ export default function Settings() {
           setPasswordData({ current_password: '', new_password: '' });
           alert("Contraseña actualizada correctamente.");
         },
-        onError: (err: any) => {
+        onError: () => {
           alert("Error al actualizar contraseña. Verifica tu contraseña actual.");
         }
       });
@@ -276,7 +276,7 @@ export default function Settings() {
                   <input 
                     type="checkbox" 
                     name="nsfw_enabled" 
-                    checked={formData.nsfw_enabled} 
+                    checked={formData.nsfw_enabled ?? false}
                     onChange={handleChange} 
                     className="sr-only peer" 
                   />
@@ -293,7 +293,7 @@ export default function Settings() {
                   <input 
                     type="checkbox" 
                     name="notifications_enabled" 
-                    checked={formData.notifications_enabled} 
+                    checked={formData.notifications_enabled ?? false}
                     onChange={handleChange} 
                     className="sr-only peer" 
                   />
