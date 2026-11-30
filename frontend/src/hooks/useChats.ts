@@ -2,17 +2,24 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { client } from "../lib/api/client";
 import type { ChatRead, ChatCreate, ChatUpdate } from "../types/chat";
 import type { MessageRead, MessageUpdate } from "../types/message";
+import { usePaginatedList } from "./usePaginatedList";
 
-export const useChats = () => {
-  return useQuery<ChatRead[]>({
-    queryKey: ["chats"],
-    queryFn: async () => {
-      const res = await client.get("/chats/");
-      return res.data;
-    },
-    staleTime: 30 * 1000,
-  });
-};
+interface ChatFilters {
+  characterId?: string;
+  personaId?: string;
+  archived?: boolean;
+  enabled?: boolean;
+  pageSize?: number;
+}
+
+/** Tus chats, más recientes primero, paginados y filtrables por personaje y persona. */
+export const useChats = ({ characterId, personaId, archived, enabled, pageSize }: ChatFilters = {}) =>
+  usePaginatedList<ChatRead>(
+    ["chats", "list"],
+    "/chats/",
+    { character_id: characterId, persona_id: personaId, archived: archived || undefined },
+    { enabled, pageSize, staleTime: 30 * 1000 },
+  );
 
 export const useChat = (chatId: string) => {
   return useQuery<ChatRead>({

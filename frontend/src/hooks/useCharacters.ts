@@ -1,14 +1,29 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { client } from "../lib/api/client";
 import type { CharacterRead, CharacterCreate, CharacterUpdate } from "../types/character";
+import { usePaginatedList } from "./usePaginatedList";
 
-export const useCharacters = () => {
-  return useQuery<CharacterRead[]>({
-    queryKey: ["characters"],
+/**
+ * Personajes visibles (públicos + los tuyos), más nuevos primero y paginados.
+ * `q` busca en nombre y descripciones en el servidor; `mine` deja solo los tuyos.
+ */
+export const useCharacters = ({ q, mine, enabled }: { q?: string; mine?: boolean; enabled?: boolean } = {}) =>
+  usePaginatedList<CharacterRead>(
+    ["characters", "list"],
+    "/characters/",
+    { q: q?.trim() || undefined, mine: mine || undefined },
+    { enabled, staleTime: 5 * 60 * 1000 },
+  );
+
+/** Un personaje por id. Para mostrar uno concreto, en vez de buscarlo en el listado. */
+export const useCharacter = (characterId: string | null | undefined) => {
+  return useQuery<CharacterRead>({
+    queryKey: ["characters", characterId],
     queryFn: async () => {
-      const res = await client.get("/characters/");
+      const res = await client.get(`/characters/${characterId}`);
       return res.data;
     },
+    enabled: !!characterId,
     staleTime: 5 * 60 * 1000,
   });
 };

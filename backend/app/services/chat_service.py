@@ -6,9 +6,18 @@ from app.schemas.chat_schema import ChatCreate, ChatUpdate
 from app.repositories import chat_repository, message_repository, scenario_repository
 from app.services import character_service, chat_cleanup, persona_service
 from app.core.exceptions import AppException
+from app.core.pagination import Page
 
-def get_chats(session: Session, user_id: uuid.UUID, archived: bool = False) -> list[Chat]:
-    return chat_repository.get_chats_by_user(session, user_id, archived)
+def get_chats(
+    session: Session,
+    user_id: uuid.UUID,
+    page: Page,
+    archived: bool = False,
+    character_id: uuid.UUID | None = None,
+    persona_id: uuid.UUID | None = None,
+) -> list[Chat]:
+    """Los chats del usuario, más recientes primero, filtrables por personaje y persona."""
+    return chat_repository.get_chats_by_user(session, user_id, page, archived, character_id, persona_id)
 
 def get_chat(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID) -> Chat:
     chat = chat_repository.get_chat_by_id(session, chat_id)

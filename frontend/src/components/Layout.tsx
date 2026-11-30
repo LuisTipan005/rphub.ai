@@ -3,7 +3,7 @@ import { useAuthStore } from '../store/authStore';
 import { Book, Settings, Users, Menu, X, Compass, Rss, Map } from 'lucide-react';
 import { Suspense, useState } from 'react';
 import { useChats } from '../hooks/useChats';
-import { useCharacters } from '../hooks/useCharacters';
+import { useCharacter } from '../hooks/useCharacters';
 import type { ChatRead } from '../types/chat';
 
 // helper to safely resolve image urls
@@ -17,8 +17,8 @@ export default function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const user = useAuthStore(state => state.user);
 
-  const { data: chats } = useChats();
-  const { data: characters } = useCharacters();
+  // La primera página (los 50 chats más recientes) basta para los 10 de la barra lateral
+  const { items: chats } = useChats();
 
   // Get unique recent chats per character (filter out archived)
   const recentChats = chats?.filter(c => !c.is_archived).reduce((acc: ChatRead[], current) => {
@@ -89,37 +89,9 @@ export default function Layout() {
             <div className="px-3">
               <h2 className="font-mono text-[10px] uppercase text-[#A89F8C] tracking-wider mb-2 px-2">Chats Recientes</h2>
               <div className="space-y-1">
-                {recentChats.map((chat) => {
-                  const character = characters?.find(c => c.id === chat.character_id);
-                  if (!character) return null;
-
-                  return (
-                    <Link
-                      key={chat.id}
-                      to={`/chats/${chat.id}`}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="group flex items-center gap-3 px-2.5 py-1.5 rounded-[3px] transition-colors duration-200 hover:bg-[#8B6F47]/10"
-                    >
-                      <div className="w-7 h-7 shrink-0 rounded-full overflow-hidden bg-[#252019] border border-white/5">
-                        {character.avatar_url ? (
-                          <img src={getImageUrl(character.avatar_url)!} alt={character.name} className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-[#A89F8C]/40">
-                            <Users size={14} />
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-body text-sm text-[#E8E1D3] group-hover:text-[#A6875C] transition-colors truncate">
-                          {character.name}
-                        </p>
-                        <p className="font-body text-xs text-[#A89F8C] truncate">
-                          Sesión activa
-                        </p>
-                      </div>
-                    </Link>
-                  );
-                })}
+                {recentChats.map((chat) => (
+                  <RecentChatLink key={chat.id} chat={chat} onNavigate={() => setMobileMenuOpen(false)} />
+                ))}
               </div>
             </div>
           )}
@@ -176,5 +148,37 @@ export default function Layout() {
         }
       `}</style>
     </div>
+  );
+}
+
+/** Un chat reciente de la barra lateral. Pide su personaje por id (queda en caché). */
+function RecentChatLink({ chat, onNavigate }: { chat: ChatRead; onNavigate: () => void }) {
+  const { data: character } = useCharacter(chat.character_id);
+  if (!character) return null;
+
+  return (
+    <Link
+      to={`/chats/${chat.id}`}
+      onClick={onNavigate}
+      className="group flex items-center gap-3 px-2.5 py-1.5 rounded-[3px] transition-colors duration-200 hover:bg-[#8B6F47]/10"
+    >
+      <div className="w-7 h-7 shrink-0 rounded-full overflow-hidden bg-[#252019] border border-white/5">
+        {character.avatar_url ? (
+          <img src={getImageUrl(character.avatar_url)!} alt={character.name} className="w-full h-full object-cover" />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-[#A89F8C]/40">
+            <Users size={14} />
+          </div>
+        )}
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="font-body text-sm text-[#E8E1D3] group-hover:text-[#A6875C] transition-colors truncate">
+          {character.name}
+        </p>
+        <p className="font-body text-xs text-[#A89F8C] truncate">
+          Sesión activa
+        </p>
+      </div>
+    </Link>
   );
 }

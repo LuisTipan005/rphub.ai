@@ -1,5 +1,6 @@
 import uuid
-from sqlalchemy import delete, func
+from sqlalchemy import delete, func, or_
+from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 from app.models.character import Character, VisibilityEnum
 from app.models.character_lorebook import CharacterLorebook
@@ -13,6 +14,7 @@ from app.schemas.character_schema import CharacterCreate, CharacterDeletionImpac
 from app.services import chat_cleanup
 from app.repositories import character_repository
 from app.core.exceptions import AppException
+from app.core.pagination import Page, like_pattern, paginate
 
 def create_character(session: Session, user_id: uuid.UUID, character_in: CharacterCreate) -> Character:
     # Crear personaje sin tags primero
@@ -31,12 +33,35 @@ def create_character(session: Session, user_id: uuid.UUID, character_in: Charact
         
     return new_char
 
-def get_characters(session: Session, user_id: uuid.UUID) -> list[Character]:
-    # Retorna los públicos + los privados/unlisted del usuario actual
-    statement = select(Character).where(
-        (Character.visibility == VisibilityEnum.public) | (Character.user_id == user_id)
+def get_characters(
+    session: Session,
+    user_id: uuid.UUID,
+    page: Page,
+    q: str | None = None,
+    mine: bool = False,
+) -> list[Character]:
+    """Los públicos de todos más los del usuario (de cualquier visibilidad), o con
+    `mine` solo los del usuario. `q` busca en nombre y descripciones. Más nuevos primero."""
+    if mine:
+        statement = select(Character).where(Character.user_id == user_id)
+    else:
+        statement = select(Character).where(
+            (Character.visibility == VisibilityEnum.public) | (Character.user_id == user_id)
+        )
+    if q and q.strip():
+        pattern = like_pattern(q.strip())
+        statement = statement.where(or_(
+            Character.name.ilike(pattern, escape="\\"),
+            Character.short_description.ilike(pattern, escape="\\"),
+            Character.description.ilike(pattern, escape="\\"),
+        ))
+    statement = (
+        statement
+        # Las etiquetas en una sola consulta extra, no una por personaje
+        .options(selectinload(Character.tags))
+        .order_by(Character.created_at.desc(), Character.id)
     )
-    return list(session.exec(statement).unique().all())
+    return list(session.exec(paginate(statement, page)).all())
 
 def get_character(session: Session, current_user_id: uuid.UUID, character_id: uuid.UUID) -> Character:
     char = character_repository.get_character_by_id(session, character_id)

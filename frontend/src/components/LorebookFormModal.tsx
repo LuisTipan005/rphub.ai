@@ -1,3 +1,4 @@
+import { LoadMoreButton } from './LoadMoreButton';
 import React, { useState, useEffect } from 'react';
 import { X, Users, Check, Loader2 } from 'lucide-react';
 import { VISIBILITY_OPTIONS } from '../types/lorebook';
@@ -20,7 +21,8 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
     visibility: 'private' as Visibility,
   });
 
-  const { data: allCharacters } = useCharacters();
+  // Solo el autor de un personaje puede vincularle lorebooks: se listan solo los tuyos
+  const { items: allCharacters, hasMore, isLoadingMore, loadMore } = useCharacters({ mine: true, enabled: isOpen });
   const { data: linkedCharacters } = useLorebookCharacters(lorebook?.id);
   const linkLorebook = useLinkCharacterLorebook();
   const unlinkLorebook = useUnlinkCharacterLorebook();
@@ -178,6 +180,7 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
                     <p className="text-xs text-muted">No tienes personajes creados.</p>
                   </div>
                 )}
+                <LoadMoreButton hasMore={hasMore} isLoading={isLoadingMore} onClick={loadMore} />
                 <p className="text-[10px] text-muted">Este lorebook se inyectará automáticamente en los chats de los personajes seleccionados.</p>
               </div>
             )}

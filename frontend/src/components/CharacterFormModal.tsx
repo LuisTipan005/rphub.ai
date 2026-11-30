@@ -1,3 +1,4 @@
+import { LoadMoreButton } from './LoadMoreButton';
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Upload, BookOpen, Check, Loader2 } from 'lucide-react';
 import type { CharacterRead, CharacterCreate, CharacterUpdate } from '../types/character';
@@ -34,7 +35,9 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
 
   const { data: allTags } = useTags();
   // Los tuyos + los públicos de otros usuarios
-  const { data: availableLorebooks } = useLorebooks({ includePublic: true });
+  const {
+    items: availableLorebooks, hasMore: hasMoreLorebooks, isLoadingMore: isLoadingMoreLorebooks, loadMore: loadMoreLorebooks,
+  } = useLorebooks({ includePublic: true });
   const currentUserId = useAuthStore((s) => s.user?.id);
 
   // Only fetch existing lorebooks when editing an existing character
@@ -79,9 +82,9 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
   const linkedLorebookIds = new Set((linkedLorebooks ?? []).map(lb => lb.id));
   // Un lorebook ajeno vinculado que su dueño volvió privado ya no sale en el listado:
   // lo añadimos igualmente para que se pueda desvincular.
-  const availableIds = new Set((availableLorebooks ?? []).map(lb => lb.id));
+  const availableIds = new Set(availableLorebooks.map(lb => lb.id));
   const allLorebooks: LorebookRead[] = [
-    ...(availableLorebooks ?? []),
+    ...availableLorebooks,
     ...(linkedLorebooks ?? []).filter(lb => !availableIds.has(lb.id)),
   ];
 
@@ -372,6 +375,7 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
                     <p className="text-xs text-muted">No hay lorebooks disponibles todavía.</p>
                   </div>
                 )}
+                <LoadMoreButton hasMore={hasMoreLorebooks} isLoading={isLoadingMoreLorebooks} onClick={loadMoreLorebooks} />
                 <p className="text-[10px] text-muted">Los lorebooks vinculados se inyectarán semánticamente en todos los chats con este personaje.</p>
               </div>
             )}

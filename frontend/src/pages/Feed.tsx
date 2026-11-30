@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useCharacters } from "../hooks/useCharacters";
 import { usePersonas } from "../hooks/usePersonas";
 import { useChats } from "../hooks/useChats";
+import { LoadMoreButton } from "../components/LoadMoreButton";
 import { usePosts, useToggleLike, useAddComment } from "../hooks/usePosts";
 import { Heart, MessageCircle, Send, Loader, Hash, Camera, Plus, Battery, Wifi, Signal, MoreHorizontal, Bookmark } from "lucide-react";
 import type { PostRead } from "../types/post";
@@ -169,8 +170,10 @@ function FeedEntry({ post, character, network }: { post: PostRead; character: Ch
   const [text, setText] = useState("");
   const { data: personas = [] } = usePersonas();
   const activePersona = personas.find(p => p.is_default) || personas[0];
-  const { data: chats = [] } = useChats();
-  const currentChat = chats.find(c => c.persona_id === activePersona?.id && c.character_id === character.id);
+  const { items: chats } = useChats({
+    characterId: character.id, personaId: activePersona?.id, pageSize: 1, enabled: !!activePersona,
+  });
+  const currentChat = chats[0];
   
   const toggleLike = useToggleLike(post.id, character.id);
   const addComment = useAddComment(post.id, character.id);
@@ -207,7 +210,7 @@ function CharacterFeedSection({ character, network }: { character: CharacterRead
 // ── Main Feed page (Mockup) ────────────────────────────────────────────────
 export default function Feed() {
   const [network, setNetwork] = useState<'twitter' | 'instagram'>('twitter');
-  const { data: characters = [], isLoading: charsLoading } = useCharacters();
+  const { items: characters, isLoading: charsLoading, hasMore, isLoadingMore, loadMore } = useCharacters();
   const publicChars = characters.filter(c => c.visibility === "public" || c.visibility === "unlisted");
 
   return (
@@ -246,12 +249,15 @@ export default function Feed() {
             <div className="flex justify-center py-20">
               <Loader size={24} className="animate-spin text-zinc-500" />
             </div>
-          ) : publicChars.length === 0 ? (
+          ) : publicChars.length === 0 && !hasMore ? (
             <div className="text-center py-24 text-zinc-600">No posts yet</div>
           ) : (
-            publicChars.map((char) => (
-              <CharacterFeedSection key={char.id} character={char} network={network} />
-            ))
+            <>
+              {publicChars.map((char) => (
+                <CharacterFeedSection key={char.id} character={char} network={network} />
+              ))}
+              <LoadMoreButton hasMore={hasMore} isLoading={isLoadingMore} onClick={loadMore} className="py-6" />
+            </>
           )}
         </div>
 

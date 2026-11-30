@@ -1,3 +1,5 @@
+import { LoadMoreButton } from '../components/LoadMoreButton';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCharacters, useCreateCharacter, useUpdateCharacter, useDeleteCharacter, useUploadCharacterAvatar } from '../hooks/useCharacters';
@@ -19,7 +21,6 @@ const getImageUrl = (url: string | null | undefined) => {
 
 export default function Characters() {
   const user = useAuthStore(state => state.user);
-  const { data: characters, isLoading } = useCharacters();
   const createChat = useCreateChat();
   const createCharacter = useCreateCharacter();
   const updateCharacter = useUpdateCharacter();
@@ -36,6 +37,11 @@ export default function Characters() {
   const activePersona = personas?.find(p => p.is_default) || personas?.[0] || null;
 
   const [searchQuery, setSearchQuery] = useState('');
+  // La búsqueda la hace el servidor: así encuentra también personajes que no están en la primera página
+  const debouncedQuery = useDebouncedValue(searchQuery);
+  const {
+    items: filteredCharacters, isLoading, hasMore, isLoadingMore, loadMore,
+  } = useCharacters({ q: debouncedQuery });
   const [activeCategory, setActiveCategory] = useState('#All');
 
   const quickFilters = ['✨ Populares', '🌸 Anime', '🚀 Sci-Fi', '👑 Fantasía', '🎭 Drama', '🎲 Aleatorio'];
@@ -93,11 +99,9 @@ export default function Characters() {
         personaId = newPersonaRes.data.id;
       }
 
-      // Find most recent existing chat with this character
-      const chatsRes = await client.get('/chats/');
-      const existingChat = chatsRes.data
-        ?.filter((c: any) => c.character_id === characterId)
-        .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+      // El chat más reciente con este personaje (el backend los devuelve ordenados)
+      const chatsRes = await client.get('/chats/', { params: { character_id: characterId, limit: 1 } });
+      const existingChat = chatsRes.data?.[0];
 
       if (existingChat) {
         navigate(`/chats/${existingChat.id}`);
@@ -141,11 +145,6 @@ export default function Characters() {
     }
   };
 
-  const filteredCharacters = characters?.filter(c =>
-    c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (c.short_description && c.short_description.toLowerCase().includes(searchQuery.toLowerCase())) ||
-    (c.description && c.description.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
 
   return (
     <div className="animate-in fade-in duration-700 bg-[#12100E] min-h-screen text-[#E8E1D3] font-body">
@@ -346,6 +345,7 @@ export default function Characters() {
               ))}
             </div>
           )}
+          <LoadMoreButton hasMore={hasMore} isLoading={isLoadingMore} onClick={loadMore} className="mt-8" />
         </div>
 
         {/* 5. Mundos & Lorebooks Destacados */}

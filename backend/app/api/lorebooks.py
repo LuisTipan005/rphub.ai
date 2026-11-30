@@ -8,13 +8,19 @@ from app.models.user import User
 from app.schemas.lorebook_schema import LorebookCreate, LorebookRead, LorebookUpdate
 from app.schemas.lorebook_entry_schema import LorebookEntryCreate, LorebookEntryRead, LorebookEntryUpdate
 from app.services import lorebook_service
+from app.core.pagination import Page, page_params
 
 router = APIRouter(tags=["Lorebooks"])
 
 @router.get("/", response_model=list[LorebookRead])
-def get_lorebooks(include_public: bool = False, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+def get_lorebooks(
+    include_public: bool = False,
+    page: Page = Depends(page_params),
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
     """Por defecto, solo los tuyos. `?include_public=true` añade los públicos de otros usuarios (para vincularlos)."""
-    return lorebook_service.get_lorebooks(session, current_user.id, include_public)
+    return lorebook_service.get_lorebooks(session, current_user.id, page, include_public)
 
 @router.post("/", response_model=LorebookRead, status_code=201)
 def create_lorebook(lb_in: LorebookCreate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):

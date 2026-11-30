@@ -12,10 +12,6 @@ def create_lorebook(session: Session, lorebook: Lorebook) -> Lorebook:
 def get_lorebook_by_id(session: Session, lorebook_id: uuid.UUID) -> Lorebook | None:
     return session.get(Lorebook, lorebook_id)
 
-def get_lorebooks_by_user(session: Session, user_id: uuid.UUID) -> list[Lorebook]:
-    statement = select(Lorebook).where(Lorebook.user_id == user_id)
-    return list(session.exec(statement).all())
-
 def update_lorebook(session: Session, lorebook: Lorebook) -> Lorebook:
     session.add(lorebook)
     session.commit()

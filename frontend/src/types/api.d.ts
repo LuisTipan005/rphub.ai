@@ -2383,7 +2383,16 @@ export interface operations {
     };
     get_characters_api_characters__get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Busca en nombre y descripciones */
+                q?: string | null;
+                /** @description Solo los personajes del usuario */
+                mine?: boolean;
+                /** @description Elementos por página */
+                limit?: number;
+                /** @description Elementos a saltar */
+                offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2397,6 +2406,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CharacterRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2716,6 +2734,10 @@ export interface operations {
         parameters: {
             query?: {
                 include_public?: boolean;
+                /** @description Elementos por página */
+                limit?: number;
+                /** @description Elementos a saltar */
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -3011,6 +3033,12 @@ export interface operations {
         parameters: {
             query?: {
                 archived?: boolean;
+                character_id?: string | null;
+                persona_id?: string | null;
+                /** @description Elementos por página */
+                limit?: number;
+                /** @description Elementos a saltar */
+                offset?: number;
             };
             header?: never;
             path?: never;

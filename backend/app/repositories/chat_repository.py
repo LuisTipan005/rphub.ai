@@ -1,3 +1,4 @@
+from app.core.pagination import Page, paginate
 from sqlmodel import Session, select
 from app.models.chat import Chat
 from app.models.chat_lorebook import ChatLorebook
@@ -12,9 +13,21 @@ def create_chat(session: Session, chat: Chat) -> Chat:
 def get_chat_by_id(session: Session, chat_id: uuid.UUID) -> Chat | None:
     return session.get(Chat, chat_id)
 
-def get_chats_by_user(session: Session, user_id: uuid.UUID, archived: bool = False) -> list[Chat]:
+def get_chats_by_user(
+    session: Session,
+    user_id: uuid.UUID,
+    page: Page,
+    archived: bool = False,
+    character_id: uuid.UUID | None = None,
+    persona_id: uuid.UUID | None = None,
+) -> list[Chat]:
     statement = select(Chat).where(Chat.user_id == user_id, Chat.is_archived == archived)
-    return list(session.exec(statement).all())
+    if character_id:
+        statement = statement.where(Chat.character_id == character_id)
+    if persona_id:
+        statement = statement.where(Chat.persona_id == persona_id)
+    statement = statement.order_by(Chat.created_at.desc(), Chat.id)
+    return list(session.exec(paginate(statement, page)).all())
 
 def update_chat(session: Session, chat: Chat) -> Chat:
     session.add(chat)

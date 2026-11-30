@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlmodel import Session
 
 from app.db.postgres import get_session
+from app.core.pagination import Page, page_params
 from app.core.rate_limit import limit_llm
 from app.core.security import get_current_user
 from app.models.user import User
@@ -13,8 +14,15 @@ from app.services import chat_service
 router = APIRouter(tags=["Chats"])
 
 @router.get("/", response_model=list[ChatRead])
-def get_chats(archived: bool = False, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
-    return chat_service.get_chats(session, current_user.id, archived)
+def get_chats(
+    archived: bool = False,
+    character_id: Optional[uuid.UUID] = None,
+    persona_id: Optional[uuid.UUID] = None,
+    page: Page = Depends(page_params),
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    return chat_service.get_chats(session, current_user.id, page, archived, character_id, persona_id)
 
 @router.post("/", response_model=ChatRead, status_code=201)
 def create_chat(chat_in: ChatCreate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):

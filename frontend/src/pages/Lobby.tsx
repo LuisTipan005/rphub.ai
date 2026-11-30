@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useScenarios } from '../hooks/useScenarios';
-import { useCharacters } from '../hooks/useCharacters';
+import { useScenario } from '../hooks/useScenarios';
+import { useCharacter } from '../hooks/useCharacters';
 import { usePersonas } from '../hooks/usePersonas';
 import { useCreateChat } from '../hooks/useChats';
 import { CharacterSelectModal } from '../components/CharacterSelectModal';
@@ -11,8 +11,7 @@ export default function Lobby() {
   const { scenarioId } = useParams<{ scenarioId: string }>();
   const navigate = useNavigate();
   
-  const { scenarios, isLoading: isLoadingScenarios } = useScenarios();
-  const { data: characters = [] } = useCharacters();
+  const { scenario, isLoading: isLoadingScenarios } = useScenario(scenarioId ?? '');
   const { data: personas = [] } = usePersonas();
   const createChat = useCreateChat();
 
@@ -20,8 +19,7 @@ export default function Lobby() {
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
 
-  const scenario = scenarios.find(s => s.id === scenarioId);
-  const selectedCharacter = characters.find(c => c.id === selectedCharId);
+  const { data: selectedCharacter } = useCharacter(selectedCharId);
 
   const getImageUrl = (url: string | null | undefined) => {
     if (!url) return null;

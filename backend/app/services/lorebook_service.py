@@ -1,4 +1,5 @@
 import uuid
+from sqlalchemy import func
 from sqlmodel import Session, select
 from app.models.character import VisibilityEnum
 from app.models.lorebook import Lorebook
@@ -7,24 +8,31 @@ from app.schemas.lorebook_schema import LorebookCreate, LorebookUpdate
 from app.schemas.lorebook_entry_schema import LorebookEntryCreate, LorebookEntryUpdate, LorebookEntryRead
 from app.repositories import lorebook_repository, chroma_repository
 from app.core.exceptions import AppException
+from app.core.pagination import Page, paginate
 
-def get_lorebooks(session: Session, user_id: uuid.UUID, include_public: bool = False) -> list:
+def get_lorebooks(session: Session, user_id: uuid.UUID, page: Page, include_public: bool = False) -> list:
     """Los lorebooks del usuario; con include_public, también los públicos de otros usuarios
-    (los no listados nunca aparecen en listados: solo se usan si se conoce el id)."""
+    (los no listados nunca aparecen en listados: solo se usan si se conoce el id).
+    Ordenados por nombre."""
     if include_public:
         statement = select(Lorebook).where(
             (Lorebook.user_id == user_id) | (Lorebook.visibility == VisibilityEnum.public)
-        ).order_by(Lorebook.name)
-        lbs = list(session.exec(statement).all())
+        )
     else:
-        lbs = lorebook_repository.get_lorebooks_by_user(session, user_id)
-    result = []
+        statement = select(Lorebook).where(Lorebook.user_id == user_id)
+    statement = statement.order_by(func.lower(Lorebook.name), Lorebook.id)
+    lbs = list(session.exec(paginate(statement, page)).all())
+
+    # Una sola consulta para contar las entradas de toda la página. Antes se cargaban
+    # todas las entradas de cada lorebook solo para contarlas.
+    counts = dict(session.exec(
+        select(LorebookEntry.lorebook_id, func.count())
+        .where(LorebookEntry.lorebook_id.in_([lb.id for lb in lbs]))
+        .group_by(LorebookEntry.lorebook_id)
+    ).all()) if lbs else {}
+
     from app.schemas.lorebook_schema import LorebookRead
-    for lb in lbs:
-        lb_dict = lb.model_dump()
-        lb_dict["entries_count"] = len(lb.entries)
-        result.append(LorebookRead(**lb_dict))
-    return result
+    return [LorebookRead(**lb.model_dump(), entries_count=counts.get(lb.id, 0)) for lb in lbs]
 
 def create_lorebook(session: Session, user_id: uuid.UUID, lorebook_in: LorebookCreate) -> Lorebook:
     new_lb = Lorebook(**lorebook_in.model_dump(), user_id=user_id)

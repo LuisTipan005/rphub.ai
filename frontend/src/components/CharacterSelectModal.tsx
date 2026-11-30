@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { LoadMoreButton } from './LoadMoreButton';
 import { X, Users, Loader, Play } from 'lucide-react';
 import { useCharacters } from '../hooks/useCharacters';
 
@@ -15,9 +17,12 @@ const getImageUrl = (url: string | null | undefined) => {
 };
 
 export function CharacterSelectModal({ isOpen, onClose, onSelect }: CharacterSelectModalProps) {
-  const { data: characters = [], isLoading } = useCharacters();
-
   const [searchQuery, setSearchQuery] = useState('');
+  // La búsqueda la hace el servidor: así encuentra también personajes que no están en la primera página
+  const debouncedQuery = useDebouncedValue(searchQuery);
+  const { items: filteredCharacters, isLoading, hasMore, isLoadingMore, loadMore } = useCharacters({
+    q: debouncedQuery, enabled: isOpen,
+  });
 
   if (!isOpen) return null;
 
@@ -25,10 +30,6 @@ export function CharacterSelectModal({ isOpen, onClose, onSelect }: CharacterSel
     onSelect(characterId);
   };
 
-  const filteredCharacters = characters.filter(c =>
-    c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (c.short_description && c.short_description.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#12100E]/70 backdrop-blur-sm animate-in fade-in duration-200">
@@ -89,6 +90,7 @@ export function CharacterSelectModal({ isOpen, onClose, onSelect }: CharacterSel
               ))}
             </div>
           )}
+          <LoadMoreButton hasMore={hasMore} isLoading={isLoadingMore} onClick={loadMore} className="pt-4" />
         </div>
       </div>
     </div>

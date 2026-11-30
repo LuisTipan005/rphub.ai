@@ -1,5 +1,5 @@
 import uuid
-from fastapi import APIRouter, Depends, UploadFile, File
+from fastapi import APIRouter, Depends, UploadFile, File, Query
 from sqlmodel import Session
 
 from app.db.postgres import get_session
@@ -9,12 +9,19 @@ from app.schemas.character_schema import CharacterCreate, CharacterDeletionImpac
 from app.services import character_service
 from app.core.file_utils import save_upload_file
 from app.core.exceptions import AppException
+from app.core.pagination import Page, page_params
 
 router = APIRouter(tags=["Characters"])
 
 @router.get("/", response_model=list[CharacterRead])
-def get_characters(session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
-    return character_service.get_characters(session, current_user.id)
+def get_characters(
+    page: Page = Depends(page_params),
+    q: str | None = Query(None, max_length=100, description="Busca en nombre y descripciones"),
+    mine: bool = Query(False, description="Solo los personajes del usuario"),
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    return character_service.get_characters(session, current_user.id, page, q=q, mine=mine)
 
 @router.post("/", response_model=CharacterRead, status_code=201)
 def create_character(char_in: CharacterCreate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):

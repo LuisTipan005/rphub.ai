@@ -4,7 +4,7 @@ import {
   useChatMessages, useChat, useUpdateChat, useDeleteMessage,
   useActivateVariant, useUpdateMessage, useChats, useArchiveChat, usePinMessage,
 } from '../hooks/useChats';
-import { useCharacters } from '../hooks/useCharacters';
+import { useCharacter } from '../hooks/useCharacters';
 import { usePersonas, useCreatePersona, useUpdatePersona, useDeletePersona, useUploadPersonaAvatar } from '../hooks/usePersonas';
 import { confirmPersonaDeletion } from '../lib/deletionConfirm';
 import { useMemories, useCreateMemory, useUpdateMemory, useDeleteMemory } from '../hooks/useMemories';
@@ -37,9 +37,10 @@ export default function ChatView() {
   const { chatId } = useParams<{ chatId: string }>();
   const navigate = useNavigate();
   const { data: chatData } = useChat(chatId!);
-  const { data: allChats } = useChats();
+  // Otras sesiones con el mismo personaje, para el historial del panel lateral
+  const { items: siblingChats } = useChats({ characterId: chatData?.character_id, enabled: !!chatData });
   const { data: initialMessages, isLoading, refetch } = useChatMessages(chatId!);
-  const { data: characters } = useCharacters();
+  const { data: character } = useCharacter(chatData?.character_id);
   const { data: personas } = usePersonas();
 
   const { mutate: updateChat } = useUpdateChat();
@@ -212,7 +213,6 @@ export default function ChatView() {
 
   if (isLoading) return <div className="text-textWarm/50 p-8">Cargando historial...</div>;
 
-  const character = characters?.find(c => c.id === chatData?.character_id);
   const persona = personas?.find(p => p.id === chatData?.persona_id);
 
   return (
@@ -549,9 +549,8 @@ export default function ChatView() {
 
               {/* Chat History Section */}
               {(() => {
-                const siblings = allChats
-                  ?.filter(c => c.character_id === chatData?.character_id && !c.is_archived)
-                  .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+                // El backend ya los filtra por personaje, sin archivados y más recientes primero
+                const siblings = siblingChats;
 
                 if (!siblings || siblings.length === 0) return null;
 

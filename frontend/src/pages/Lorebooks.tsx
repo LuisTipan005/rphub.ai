@@ -1,3 +1,4 @@
+import { LoadMoreButton } from '../components/LoadMoreButton';
 import { useState } from 'react';
 import { 
   useLorebooks, 
@@ -16,7 +17,7 @@ import type { LorebookRead, LorebookCreate, LorebookUpdate, LorebookEntryRead, L
 import { VISIBILITY_OPTIONS } from '../types/lorebook';
 
 export default function Lorebooks() {
-  const { data: lorebooks, isLoading: isLoadingLorebooks } = useLorebooks();
+  const { items: lorebooks, isLoading: isLoadingLorebooks, hasMore, isLoadingMore, loadMore } = useLorebooks();
   
   const createLorebook = useCreateLorebook();
   const updateLorebook = useUpdateLorebook();
@@ -311,6 +312,7 @@ export default function Lorebooks() {
           ))}
         </div>
       )}
+      <LoadMoreButton hasMore={hasMore} isLoading={isLoadingMore} onClick={loadMore} className="mt-8" />
 
       <LorebookFormModal 
         isOpen={isLbModalOpen} 

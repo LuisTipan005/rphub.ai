@@ -129,8 +129,10 @@ function PostCard({
   const { data: personas = [] } = usePersonas();
   const activePersona = personas.find((p) => p.is_default) || personas[0];
 
-  const { data: chats = [] } = useChats();
-  const currentChat = chats.find(c => c.persona_id === activePersona?.id && c.character_id === character.id);
+  const { items: chats } = useChats({
+    characterId: character.id, personaId: activePersona?.id, pageSize: 1, enabled: !!activePersona,
+  });
+  const currentChat = chats[0];
 
 
   const { data: comments = [], isLoading: commentsLoading } = usePostComments(
@@ -340,8 +342,10 @@ export function CharacterDetailModal({
   const createPost = useCreatePost(character.id);
   const deletePost = useDeletePost(character.id);
   
-  const { data: chats = [] } = useChats();
-  const currentChat = chats.find(c => c.persona_id === activePersona?.id && c.character_id === character.id);
+  const { items: chats } = useChats({
+    characterId: character.id, personaId: activePersona?.id, pageSize: 1, enabled: !!activePersona,
+  });
+  const currentChat = chats[0];
   
   const { scenarios } = useScenarios();
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>("");
