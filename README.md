@@ -87,6 +87,29 @@ Qué cubren:
 
 ---
 
+### Prueba de navegador
+
+El job de navegador de GitHub Actions ejecuta Playwright en Chromium contra la
+compilación de producción, FastAPI y una base PostgreSQL temporal. La prueba
+verifica un fragmento visible antes de finalizar el SSE y compara la respuesta
+persistida tras reabrir y recargar el chat. El LLM y ChromaDB se simulan.
+
+Para repetirla en local, instala las dependencias del backend y aplica Alembic
+sobre una base PostgreSQL de prueba. Exporta su URL como `E2E_DATABASE_URL` y
+establece `VITE_API_URL=http://localhost:58000` antes de compilar. Desde `frontend/`:
+
+```sh
+npm ci
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+Activa el entorno virtual del backend antes de ejecutar la prueba o indica su
+intérprete con `E2E_PYTHON`. Playwright inicia los servicios en los puertos 55173 y 58000.
+
+---
+
 ## ⚙️ Configuración
 
 Todas las variables del backend están en [`backend/.env.example`](backend/.env.example).

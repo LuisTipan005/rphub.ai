@@ -41,3 +41,4 @@ Obsidian_Structure_Graph/
 
 # Tests
 .pytest_cache/
+frontend/test-results/
