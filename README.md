@@ -190,6 +190,7 @@ python -m alembic check                                  # comprobar que los mod
 | **02. Arquitectura** | Stack tecnológico, componentes y flujo de datos | [Ver Arquitectura](docs/02-architecture.md) |
 | **03. API Reference** | Contratos de endpoints, autenticación y payloads | [Ver Endpoints](docs/03-api-reference.md) |
 | **04. Modelos & Prompts** | Lógica de prompts, contexto de memoria y parámetros | [Ver Configuración](docs/04-prompts-and-models.md) |
+| **Diseño** | Documentos de diseño escritos durante el desarrollo | [Ver índice](docs/README.md#documentos-de-diseño) |
 
 ## 🛠️ Arquitectura General
 

@@ -3,7 +3,7 @@
 **Versión:** 1.0
 **Fecha:** 31 de julio de 2026
 **Propósito:** valores y clases concretas para aplicar sobre los componentes ya funcionales (`Characters.tsx`, `ChatView.tsx`, `Layout.tsx`, `Login.tsx`, `Register.tsx`), sin tocar lógica.
-**Basado en:** `naevis-ai-frontend-diseno-tecnico.md` §2 (identidad visual) e `implementation_plan1.md`.
+**Basado en:** [`rphub-ai-frontend-diseno-tecnico.md`](rphub-ai-frontend-diseno-tecnico.md) §2 (identidad visual) e [`implementation_plan.md`](implementation_plan.md).
 
 ---
 
