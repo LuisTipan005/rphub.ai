@@ -1,8 +1,13 @@
 import uuid
 import json
-import traceback
+import copy
 import time
+import logging
+import threading
+from dataclasses import dataclass
 from sqlmodel import Session, select
+from app.db.postgres import engine
+from app.models.chat import Chat
 from app.models.message import Message, RoleEnum
 from app.models.message_variant import MessageVariant, VariantStatusEnum
 from app.schemas.message_schema import MessageCreate, MessageUpdate
@@ -13,6 +18,14 @@ from app.services import character_service, persona_service
 from app.services.llm_client import generate_character_response, generate_character_response_stream
 from app.services.prompt_builder import build_system_prompt
 from app.db.chroma import _embedding_function
+
+logger = logging.getLogger(__name__)
+
+def _usable_active_lorebook_ids(session: Session, user_id: uuid.UUID, chat_lorebooks: list) -> list[uuid.UUID]:
+    """Lorebooks activos del chat, sin los ajenos que su dueño volvió privados (opción A)."""
+    from app.services.lorebook_service import filter_usable_lorebook_ids
+    active_ids = [cl.lorebook_id for cl in chat_lorebooks if cl.is_active]
+    return filter_usable_lorebook_ids(session, user_id, active_ids)
 
 def get_activated_entries(session: Session, lorebook_ids: list[uuid.UUID], message_content: str, message_vector: list[float], n_results: int = 5) -> list[dict]:
     """
@@ -115,258 +128,269 @@ def build_message_history(session: Session, chat_id: uuid.UUID, up_to_position: 
 
 SUMMARIZE_EVERY_N_TURNS = 20  # Trigger after every 20 non-initial messages
 
-def _summarize_chat_if_needed(session: Session, chat, chat_id: uuid.UUID) -> None:
+def _summarize_chat_if_needed(chat_id: uuid.UUID) -> None:
     """
-    Called after each bot response. Every SUMMARIZE_EVERY_N_TURNS messages,
-    summarizes the portion of history outside the active window and persists
-    it as chat.context_summary.
+    Every SUMMARIZE_EVERY_N_TURNS turns, summarizes the portion of history outside
+    the active window and persists it as chat.context_summary.
+
+    Runs in a background thread with its own short-lived DB sessions: no connection
+    is held while waiting for the LLM.
     """
     from app.core.llm_models import DEFAULT_SUMMARIZER_MODEL
-    from app.repositories import chat_repository as cr
-    
-    # Count non-initial messages to determine whether to trigger
-    total_pos = message_repository.get_last_position(session, chat_id)
-    if total_pos < 0:
-        return
-    total_turns = (total_pos + 1) // 2  # Each turn = user + assistant msg
-    if total_turns == 0 or total_turns % SUMMARIZE_EVERY_N_TURNS != 0:
-        return
 
-    # Fetch the messages outside the active window (older ones)
-    window_start_pos = max(0, total_pos - MAX_HISTORY_MESSAGES * 2)
-    if window_start_pos == 0:
-        return  # Not enough history to summarize yet
+    try:
+        with Session(engine) as session:
+            total_pos = message_repository.get_last_position(session, chat_id)
+            if total_pos < 0:
+                return
+            total_turns = (total_pos + 1) // 2  # Each turn = user + assistant msg
+            if total_turns == 0 or total_turns % SUMMARIZE_EVERY_N_TURNS != 0:
+                return
 
-    old_messages = message_repository.get_messages_by_chat(
-        session, chat_id, before_position=window_start_pos
-    )
-    if not old_messages:
-        return
+            # Messages outside the active window (older ones)
+            window_start_pos = max(0, total_pos - MAX_HISTORY_MESSAGES * 2)
+            if window_start_pos == 0:
+                return  # Not enough history to summarize yet
 
-    conversation_text = ""
-    for msg in old_messages:
-        if msg.is_initial:
-            continue
-        active_var = next((v for v in msg.variants if v.is_active), None)
-        if active_var and active_var.content:
-            role_label = "User" if msg.role.value == "user" else "Character"
-            conversation_text += f"{role_label}: {active_var.content}\n"
+            old_messages = message_repository.get_messages_by_chat(
+                session, chat_id, before_position=window_start_pos
+            )
+            conversation_text = ""
+            for msg in old_messages:
+                if msg.is_initial:
+                    continue
+                active_var = next((v for v in msg.variants if v.is_active), None)
+                if active_var and active_var.content:
+                    role_label = "User" if msg.role.value == "user" else "Character"
+                    conversation_text += f"{role_label}: {active_var.content}\n"
 
-    if not conversation_text.strip():
-        return
+        if not conversation_text.strip():
+            return
 
-    summarizer_prompt = (
-        "You are a concise story summarizer. Summarize the following roleplay conversation in "
-        "3-5 sentences. Focus on key events, emotional beats, and important facts established. "
-        "Be factual and third-person. Do NOT add commentary or opinions."
-    )
-    summarizer_messages = [{"role": "user", "content": conversation_text}]
+        summarizer_prompt = (
+            "You are a concise story summarizer. Summarize the following roleplay conversation in "
+            "3-5 sentences. Focus on key events, emotional beats, and important facts established. "
+            "Be factual and third-person. Do NOT add commentary or opinions."
+        )
+        logger.info("[SUMMARIZER] Triggering summarization for chat %s at turn %s", chat_id, total_turns)
+        summary, _ = generate_character_response(
+            model=DEFAULT_SUMMARIZER_MODEL,
+            system_prompt=summarizer_prompt,
+            messages=[{"role": "user", "content": conversation_text}],
+            temperature=0.3,
+        )
+        if not summary:
+            return
 
-    import logging
-    logger = logging.getLogger(__name__)
-    logger.info(f"[SUMMARIZER] Triggering summarization for chat {chat_id} at turn {total_turns}")
-
-    summary, _ = generate_character_response(
-        model=DEFAULT_SUMMARIZER_MODEL,
-        system_prompt=summarizer_prompt,
-        messages=summarizer_messages,
-        temperature=0.3,
-    )
-
-    if summary:
-        chat.context_summary = summary
-        session.add(chat)
-        session.commit()
-        logger.info(f"[SUMMARIZER] Summary saved for chat {chat_id}")
+        with Session(engine) as session:
+            chat = session.get(Chat, chat_id)
+            if chat:  # the chat may have been deleted meanwhile
+                chat.context_summary = summary
+                session.add(chat)
+                session.commit()
+                logger.info("[SUMMARIZER] Summary saved for chat %s", chat_id)
+    except Exception:
+        # Never break the chat because of the summary, but leave a trace.
+        logger.exception("[SUMMARIZER] Summarization failed for chat %s", chat_id)
 
 
-def send_message_stream(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_in: MessageCreate):
+# ------------------------------------------------------------------
+# LLM generation (send + swipe)
+#
+# Three phases so that no DB connection is held while the LLM streams:
+#   1. prepare_*  -> uses the request session: validates, runs RAG, creates rows.
+#                    Errors here become normal HTTP responses (404, 403...).
+#   2. stream_generation -> streams the LLM without touching the DB.
+#   3. _save_generation  -> a new short-lived session saves the result.
+# ------------------------------------------------------------------
 
-    chat = get_chat(session, user_id, chat_id)
-    last_pos = message_repository.get_last_position(session, chat_id)
-    new_pos = last_pos + 1 if last_pos >= 0 else 0
-    
-    # User Message
-    user_msg = Message(chat_id=chat_id, role=RoleEnum.user, position=new_pos)
-    message_repository.create_message(session, user_msg)
-    user_var = MessageVariant(message_id=user_msg.id, content=message_in.content, status=VariantStatusEnum.completed, is_active=True, swipe_index=0)
-    message_variant_repository.create_variant(session, user_var)
-    
+@dataclass
+class GenerationJob:
+    user_id: uuid.UUID
+    chat_id: uuid.UUID
+    message_id: uuid.UUID
+    variant_id: uuid.UUID
+    model: str
+    temperature: float
+    system_prompt: str
+    history: list[dict]
+    assistant_message: dict  # SSE payload; content/status are filled in at the end
+    user_message: dict | None = None
+    is_swipe: bool = False
+
+
+def _sse(payload: dict) -> str:
+    return f"data: {json.dumps(payload)}\n\n"
+
+
+def _message_payload(msg: Message, variant: MessageVariant) -> dict:
+    return {
+        "id": str(msg.id), "chat_id": str(msg.chat_id), "role": msg.role.value,
+        "is_initial": msg.is_initial, "position": msg.position, "created_at": msg.created_at.isoformat(),
+        "variants": [{
+            "id": str(variant.id), "content": variant.content, "status": variant.status.value,
+            "is_active": True, "swipe_index": variant.swipe_index, "created_at": variant.created_at.isoformat(),
+        }],
+    }
+
+
+def _build_rag_system_prompt(session: Session, user_id: uuid.UUID, chat, query_text: str | None) -> str:
+    """Builds the system prompt with lorebooks + memories. The embedding is computed once and shared."""
+    t0 = time.perf_counter()
     char = character_service.get_character(session, user_id, chat.character_id)
     persona = persona_service.get_persona(session, user_id, chat.persona_id)
-    
-    # Compute the message embedding ONCE — shared by lorebook and memory queries
-    t0 = time.time()
-    message_vector = _embedding_function([message_in.content])[0]
-    t1 = time.time()
-    print(f"\\n[TIMING] embedding inference: {t1-t0:.3f}s")
+    query_text = query_text or char.name
+
+    query_vector = _embedding_function([query_text])[0]
+    t1 = time.perf_counter()
 
     # Hybrid lorebook retrieval: keyword match (guaranteed) + semantic search (flexible)
-    active_lorebooks = chat_repository.get_lorebooks_by_chat(session, chat_id)
-    active_lorebook_ids = [cl.lorebook_id for cl in active_lorebooks if cl.is_active]
-    active_entries = get_activated_entries(session, active_lorebook_ids, message_in.content, message_vector)
-    t2 = time.time()
-    print(f"[TIMING] lorebook entries: {t2-t1:.3f}s")
+    active_lorebooks = chat_repository.get_lorebooks_by_chat(session, chat.id)
+    active_lorebook_ids = _usable_active_lorebook_ids(session, chat.user_id, active_lorebooks)
+    active_entries = get_activated_entries(session, active_lorebook_ids, query_text, query_vector)
+    t2 = time.perf_counter()
 
-    # Get semantic memories (reuses the same vector, zero extra ONNX cost)
-    memory_results = chroma_repository.query_memories(str(chat_id), message_vector, n_results=3)
+    # Semantic memories (reuses the same vector, zero extra ONNX cost)
+    memory_results = chroma_repository.query_memories(str(chat.id), query_vector, n_results=3)
     relevant_memories = memory_results.get("documents", [[]])[0] if memory_results and "documents" in memory_results else []
-    t3 = time.time()
-    print(f"[TIMING] memories retrieval: {t3-t2:.3f}s")
+    t3 = time.perf_counter()
 
     system_prompt = build_system_prompt(
-        character=char, 
-        persona=persona, 
-        active_lorebook_entries=active_entries, 
+        character=char,
+        persona=persona,
+        active_lorebook_entries=active_entries,
         relevant_memories=relevant_memories,
         context_summary=chat.context_summary,
         scenario=chat.scenario,
         current_objective=chat.current_objective,
     )
-    t4 = time.time()
-    print(f"[TIMING] prompt build: {t4-t3:.3f}s")
-    print(f"[TIMING] TOTAL RAG TIME antes de LLM: {t4-t0:.3f}s\\n")
-    
+    logger.debug(
+        "[TIMING] embedding=%.3fs lorebooks=%.3fs memories=%.3fs total_rag=%.3fs",
+        t1 - t0, t2 - t1, t3 - t2, time.perf_counter() - t0,
+    )
+    return system_prompt
+
+
+def prepare_send_message(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_in: MessageCreate) -> GenerationJob:
+    chat = get_chat(session, user_id, chat_id)
+
+    # Validate and build the prompt BEFORE writing anything: if it fails, no orphan user message is left.
+    system_prompt = _build_rag_system_prompt(session, user_id, chat, message_in.content)
+
+    last_pos = message_repository.get_last_position(session, chat_id)
+    new_pos = last_pos + 1 if last_pos >= 0 else 0
+
+    user_msg = message_repository.create_message(session, Message(chat_id=chat_id, role=RoleEnum.user, position=new_pos))
+    user_var = message_variant_repository.create_variant(session, MessageVariant(
+        message_id=user_msg.id, content=message_in.content,
+        status=VariantStatusEnum.completed, is_active=True, swipe_index=0,
+    ))
+
     history = build_message_history(session, chat_id)
-    
-    # Assistant Message
-    assistant_msg = Message(chat_id=chat_id, role=RoleEnum.assistant, position=new_pos + 1)
-    message_repository.create_message(session, assistant_msg)
-    ast_var = MessageVariant(message_id=assistant_msg.id, content="", status=VariantStatusEnum.pending, is_active=True, swipe_index=0)
-    message_variant_repository.create_variant(session, ast_var)
 
-    user_dict = {
-        "id": str(user_msg.id), "chat_id": str(chat_id), "role": user_msg.role.value,
-        "is_initial": False, "position": user_msg.position, "created_at": user_msg.created_at.isoformat(),
-        "variants": [{"id": str(user_var.id), "content": user_var.content, "status": user_var.status.value, "is_active": True, "swipe_index": 0, "created_at": user_var.created_at.isoformat()}]
-    }
-    yield f"data: {json.dumps({'type': 'user_msg', 'message': user_dict})}\n\n"
+    assistant_msg = message_repository.create_message(session, Message(chat_id=chat_id, role=RoleEnum.assistant, position=new_pos + 1))
+    ast_var = message_variant_repository.create_variant(session, MessageVariant(
+        message_id=assistant_msg.id, content="",
+        status=VariantStatusEnum.pending, is_active=True, swipe_index=0,
+    ))
 
-    try:
-        full_text = ""
-        total_tokens = 0
-        stream = generate_character_response_stream(chat.model, system_prompt, history, chat.temperature)
-        for chunk, tokens in stream:
-            if chunk:
-                full_text += chunk
-                yield f"data: {json.dumps({'type': 'chunk', 'content': chunk})}\n\n"
-            if tokens > 0:
-                total_tokens = tokens
-            
-        ast_var.content = full_text
-        ast_var.status = VariantStatusEnum.completed
-        if total_tokens > 0:
-            user_repository.add_tokens_used(session, chat.user_id, total_tokens)
-    except Exception as e:
-        traceback.print_exc()
-        error_msg = f"Error de IA: {str(e)}"
-        ast_var.status = VariantStatusEnum.failed
-        ast_var.content = full_text if 'full_text' in locals() and full_text else error_msg
-        yield f"data: {json.dumps({'type': 'error', 'content': error_msg})}\n\n"
-    
-    session.add(ast_var)
-    session.commit()
-    
-    ast_dict = {
-        "id": str(assistant_msg.id), "chat_id": str(chat_id), "role": assistant_msg.role.value,
-        "is_initial": False, "position": assistant_msg.position, "created_at": assistant_msg.created_at.isoformat(),
-        "variants": [{"id": str(ast_var.id), "content": ast_var.content, "status": ast_var.status.value, "is_active": True, "swipe_index": 0, "created_at": ast_var.created_at.isoformat()}]
-    }
-    yield f"data: {json.dumps({'type': 'assistant_msg', 'message': ast_dict})}\n\n"
-
-    # Trigger rolling summarization in background (does not block the stream response)
-    try:
-        _summarize_chat_if_needed(session, chat, chat_id)
-    except Exception:
-        pass  # Never fail the main flow due to summarization errors
+    return GenerationJob(
+        user_id=user_id, chat_id=chat_id, message_id=assistant_msg.id, variant_id=ast_var.id,
+        model=chat.model, temperature=chat.temperature,
+        system_prompt=system_prompt, history=history,
+        assistant_message=_message_payload(assistant_msg, ast_var),
+        user_message=_message_payload(user_msg, user_var),
+    )
 
 
-def swipe_message_stream(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_id: uuid.UUID):
+def prepare_swipe(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_id: uuid.UUID) -> GenerationJob:
     chat = get_chat(session, user_id, chat_id)
     msg = message_repository.get_message_by_id(session, message_id)
-    
     if not msg or msg.chat_id != chat_id:
         raise AppException(404, "MESSAGE_NOT_FOUND", "Mensaje no encontrado")
     if msg.role != RoleEnum.assistant:
         raise AppException(400, "INVALID_ROLE", "Solo se puede hacer swipe a mensajes del asistente")
-        
-    message_repository.delete_messages_after_position(session, chat_id, msg.position)
 
-    existing_variants = message_variant_repository.get_variants_by_message(session, message_id)
-    new_index = len(existing_variants)
-    
     history = build_message_history(session, chat_id, up_to_position=msg.position)
-                
-    char = character_service.get_character(session, user_id, chat.character_id)
-    persona = persona_service.get_persona(session, user_id, chat.persona_id)
-    
-    # Compute the query embedding ONCE — shared by lorebook and memory queries
-    query_text = history[-1]["content"] if history else char.name
-    query_vector = _embedding_function([query_text])[0]
+    system_prompt = _build_rag_system_prompt(session, user_id, chat, history[-1]["content"] if history else None)
 
-    # Hybrid lorebook retrieval: keyword match (guaranteed) + semantic search (flexible)
-    active_lorebooks = chat_repository.get_lorebooks_by_chat(session, chat_id)
-    active_lorebook_ids = [cl.lorebook_id for cl in active_lorebooks if cl.is_active]
-    active_entries = get_activated_entries(session, active_lorebook_ids, query_text, query_vector)
-
-    # Get semantic memories (reuses the same vector, zero extra ONNX cost)
-    memory_results = chroma_repository.query_memories(str(chat_id), query_vector, n_results=3)
-    relevant_memories = memory_results.get("documents", [[]])[0] if memory_results and "documents" in memory_results else []
-
-    system_prompt = build_system_prompt(
-        character=char, 
-        persona=persona, 
-        active_lorebook_entries=active_entries, 
-        relevant_memories=relevant_memories,
-        context_summary=chat.context_summary,
-        scenario=chat.scenario,
-        current_objective=chat.current_objective,
-    )
-
+    # Destructive changes only after everything above succeeded
+    message_repository.delete_messages_after_position(session, chat_id, msg.position)
+    new_index = len(message_variant_repository.get_variants_by_message(session, message_id))
     message_variant_repository.deactivate_all_variants(session, msg.id)
+    new_variant = message_variant_repository.create_variant(session, MessageVariant(
+        message_id=msg.id, content="",
+        status=VariantStatusEnum.pending, is_active=True, swipe_index=new_index,
+    ))
 
-    new_variant = MessageVariant(
-        message_id=msg.id,
-        content="",
-        status=VariantStatusEnum.pending,
-        is_active=True,
-        swipe_index=new_index
+    return GenerationJob(
+        user_id=user_id, chat_id=chat_id, message_id=msg.id, variant_id=new_variant.id,
+        model=chat.model, temperature=chat.temperature,
+        system_prompt=system_prompt, history=history,
+        assistant_message=_message_payload(msg, new_variant),
+        is_swipe=True,
     )
-    new_variant = message_variant_repository.create_variant(session, new_variant)
 
+
+def _save_generation(job: GenerationJob, content: str, status: VariantStatusEnum, total_tokens: int) -> None:
+    with Session(engine) as session:
+        variant = session.get(MessageVariant, job.variant_id)
+        if variant:  # may have been deleted while generating
+            variant.content = content
+            variant.status = status
+            session.add(variant)
+            session.commit()
+        if total_tokens > 0:
+            user_repository.add_tokens_used(session, job.user_id, total_tokens)
+        if job.is_swipe:
+            message_variant_repository.enforce_variant_limit(session, job.message_id)
+
+
+def stream_generation(job: GenerationJob):
+    """SSE generator shared by send and swipe. Holds no DB connection while the LLM streams."""
+    if job.user_message:
+        yield _sse({"type": "user_msg", "message": job.user_message})
+
+    full_text = ""
+    total_tokens = 0
+    content = ""
+    status = VariantStatusEnum.failed  # stays failed if the client disconnects mid-stream
     try:
-        full_text = ""
-        total_tokens = 0
-        stream = generate_character_response_stream(chat.model, system_prompt, history, chat.temperature)
-        for chunk, tokens in stream:
+        for chunk, tokens in generate_character_response_stream(job.model, job.system_prompt, job.history, job.temperature):
             if chunk:
                 full_text += chunk
-                yield f"data: {json.dumps({'type': 'chunk', 'content': chunk})}\n\n"
+                yield _sse({"type": "chunk", "content": chunk})
             if tokens > 0:
                 total_tokens = tokens
-            
-        new_variant.content = full_text
-        new_variant.status = VariantStatusEnum.completed
-        if total_tokens > 0:
-            user_repository.add_tokens_used(session, chat.user_id, total_tokens)
+        content, status = full_text, VariantStatusEnum.completed
     except Exception as e:
-        traceback.print_exc()
-        error_msg = f"Error de IA: {str(e)}"
-        new_variant.status = VariantStatusEnum.failed
-        new_variant.content = full_text if 'full_text' in locals() and full_text else error_msg
-        yield f"data: {json.dumps({'type': 'error', 'content': error_msg})}\n\n"
-        
-    session.add(new_variant)
-    session.commit()
-    
-    message_variant_repository.enforce_variant_limit(session, msg.id)
-    
-    ast_dict = {
-        "id": str(msg.id), "chat_id": str(chat_id), "role": msg.role.value,
-        "is_initial": msg.is_initial, "position": msg.position, "created_at": msg.created_at.isoformat(),
-        "variants": [{"id": str(new_variant.id), "content": new_variant.content, "status": new_variant.status.value, "is_active": True, "swipe_index": new_index, "created_at": new_variant.created_at.isoformat()}]
-    }
-    yield f"data: {json.dumps({'type': 'assistant_msg', 'message': ast_dict})}\n\n"
+        logger.exception("LLM generation failed for chat %s", job.chat_id)
+        error_msg = f"Error de IA: {e}"
+        content = full_text or error_msg
+        yield _sse({"type": "error", "content": error_msg})
+    finally:
+        # Runs even if the client disconnects (GeneratorExit), so the variant never stays "pending".
+        if status != VariantStatusEnum.completed and not content:
+            content = full_text or "Generación interrumpida."
+        try:
+            _save_generation(job, content, status, total_tokens)
+        except Exception:
+            logger.exception("Failed to save generation for chat %s", job.chat_id)
+
+    final_message = copy.deepcopy(job.assistant_message)
+    final_message["variants"][0].update(content=content, status=status.value)
+    yield _sse({"type": "assistant_msg", "message": final_message})
+
+    if not job.is_swipe and status == VariantStatusEnum.completed:
+        threading.Thread(target=_summarize_chat_if_needed, args=(job.chat_id,), daemon=True).start()
+
+
+def get_variants(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_id: uuid.UUID) -> list[MessageVariant]:
+    get_chat(session, user_id, chat_id)  # 404 si el chat no existe o no es del usuario
+    msg = message_repository.get_message_by_id(session, message_id)
+    if not msg or msg.chat_id != chat_id:
+        raise AppException(404, "MESSAGE_NOT_FOUND", "Mensaje no encontrado")
+    return message_variant_repository.get_variants_by_message(session, message_id)
 
 def activate_variant(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_id: uuid.UUID, variant_id: uuid.UUID) -> Message:
     chat = get_chat(session, user_id, chat_id)

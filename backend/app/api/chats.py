@@ -73,11 +73,11 @@ from fastapi.responses import StreamingResponse
 @router.post("/{chat_id}/messages")
 def send_message(chat_id: uuid.UUID, message_in: MessageCreate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
     from app.services import message_service
-    # StreamingResponse mantiene la sesión viva mientras dura el generador
-    return StreamingResponse(
-        message_service.send_message_stream(session, current_user.id, chat_id, message_in),
-        media_type="text/event-stream"
-    )
+    # Validación + RAG + filas en BD ahora (los errores salen como HTTP normales).
+    job = message_service.prepare_send_message(session, current_user.id, chat_id, message_in)
+    # Liberamos la conexión: el stream del LLM tarda segundos y guarda con su propia sesión.
+    session.close()
+    return StreamingResponse(message_service.stream_generation(job), media_type="text/event-stream")
 
 @router.patch("/{chat_id}/messages/{message_id}", response_model=MessageRead)
 def update_message(chat_id: uuid.UUID, message_id: uuid.UUID, update_in: MessageUpdate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
@@ -93,10 +93,9 @@ def delete_message(chat_id: uuid.UUID, message_id: uuid.UUID, session: Session =
 @router.post("/{chat_id}/messages/{message_id}/swipe")
 def swipe_message(chat_id: uuid.UUID, message_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
     from app.services import message_service
-    return StreamingResponse(
-        message_service.swipe_message_stream(session, current_user.id, chat_id, message_id),
-        media_type="text/event-stream"
-    )
+    job = message_service.prepare_swipe(session, current_user.id, chat_id, message_id)
+    session.close()  # ver send_message
+    return StreamingResponse(message_service.stream_generation(job), media_type="text/event-stream")
 
 @router.patch("/{chat_id}/messages/{message_id}/variant/{variant_id}/activate", response_model=MessageRead)
 def activate_variant(chat_id: uuid.UUID, message_id: uuid.UUID, variant_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
@@ -114,8 +113,8 @@ def pin_message(chat_id: uuid.UUID, message_id: uuid.UUID, pin_in: MessagePinUpd
 from app.schemas.message_schema import MessageVariantRead
 @router.get("/{chat_id}/messages/{message_id}/variants", response_model=list[MessageVariantRead])
 def get_variants(chat_id: uuid.UUID, message_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
-    from app.repositories import message_variant_repository
-    return message_variant_repository.get_variants_by_message(session, message_id)
+    from app.services import message_service
+    return message_service.get_variants(session, current_user.id, chat_id, message_id)
 
 from app.schemas.memory_schema import MemoryCreate, MemoryRead, MemoryUpdate
 

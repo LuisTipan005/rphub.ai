@@ -1,11 +1,15 @@
 import logging
 import httpx
 from openai import OpenAI
-from app.config import OPENROUTER_API_KEY
+from pathlib import Path
+from app.config import OPENROUTER_API_KEY, LLM_DEBUG_LOG
 from app.core.exceptions import LLMTimeoutException, LLMProviderException
 from app.core.llm_models import AVAILABLE_MODELS, DEFAULT_CHAT_MODEL, FALLBACK_MODEL
 
 logger = logging.getLogger(__name__)
+
+# backend/debug_llm_raw_output.txt (ignorado por .gitignore). Solo se escribe con LLM_DEBUG_LOG=true.
+DEBUG_LOG_PATH = Path(__file__).resolve().parent.parent.parent / "debug_llm_raw_output.txt"
 
 client = OpenAI(
     base_url="https://openrouter.ai/api/v1",
@@ -125,6 +129,10 @@ def generate_character_response_stream(
     except Exception as e:
         raise Exception(f"Stream Error: {e}")
     finally:
-        raw = "".join(full_debug_text)
-        with open("debug_llm_raw_output.txt", "a", encoding="utf-8") as f:
-            f.write(f"\n\n{'='*80}\n[{time.strftime('%Y-%m-%d %H:%M:%S')}] chars={len(raw)}\n{'='*80}\n{raw}\n")
+        if LLM_DEBUG_LOG:
+            raw = "".join(full_debug_text)
+            try:
+                with open(DEBUG_LOG_PATH, "a", encoding="utf-8") as f:
+                    f.write(f"\n\n{'='*80}\n[{time.strftime('%Y-%m-%d %H:%M:%S')}] chars={len(raw)}\n{'='*80}\n{raw}\n")
+            except OSError:
+                logger.exception("Could not write LLM debug log")
