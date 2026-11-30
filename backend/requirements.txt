@@ -1,0 +1,27 @@
+# Dependencias directas del backend. Las transitivas las resuelve pip.
+# Versiones probadas con Python 3.14.
+
+# API
+fastapi==0.141.1
+uvicorn==0.52.4
+python-multipart==0.0.32    # subida de avatares (UploadFile)
+httpx==0.28.1
+
+# Base de datos
+sqlmodel==0.0.39
+SQLAlchemy==2.0.52
+alembic==1.19.1
+psycopg2-binary==2.9.12
+
+# Autenticación
+passlib==1.7.4
+argon2-cffi==25.1.0          # backend de hashing que usa passlib (esquema argon2)
+python-jose==3.5.0
+
+# IA: LLM (OpenRouter vía SDK de OpenAI) y memoria vectorial
+openai==2.52.0
+chromadb==1.5.9
+
+# Configuración
+python-dotenv==1.2.3
+pydantic==2.13.4

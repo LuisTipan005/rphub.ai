@@ -1,14 +1,135 @@
-# 🎭 RPHub.ai — Documentation Hub
+# 🎭 RPHub.ai
 
 [![Documentation](https://img.shields.io/badge/Docs-Obsidian-purple?logo=obsidian)](https://obsidian.md)
 [![Markdown](https://img.shields.io/badge/Format-GFM-blue?logo=markdown)](https://github.com/github/markup)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> Plataforma centralizada de documentación técnica, diseño de arquitectura y especificaciones para **RPHub.ai**.
+> Plataforma de roleplay con personajes de IA: chats con streaming, lorebooks, memorias semánticas, escenarios con objetivos y un feed social de personajes.
+
+**Stack:** FastAPI + SQLModel + PostgreSQL + ChromaDB (backend) · React 19 + Vite + TypeScript (frontend) · LLMs vía [OpenRouter](https://openrouter.ai).
 
 ---
 
-## 📌 Tabla de Contenidos
+## 🚀 Cómo ejecutar en local
+
+### Requisitos
+
+- **Python 3.12 o superior.** El proyecto está probado con 3.14.
+- **Node.js 20.19+ o 22.12+.** Es lo que exige Vite 8.
+- **PostgreSQL**, con una base de datos vacía.
+- Una **API key de OpenRouter**.
+
+### 1. Base de datos
+
+Crea una base vacía en PostgreSQL:
+
+```sh
+createdb rphub
+```
+
+### 2. Backend
+
+```sh
+cd backend
+python -m venv .venv
+# Windows:      .venv\Scripts\activate
+# Linux/macOS:  source .venv/bin/activate
+pip install -r requirements.txt
+
+cp .env.example .env          # edítalo con tus valores (ver la sección Configuración)
+python -m alembic upgrade head
+python seed_tags.py           # opcional: carga las etiquetas iniciales
+uvicorn app.main:app --reload
+```
+
+La API queda en <http://localhost:8000> y su documentación interactiva en <http://localhost:8000/docs>.
+
+> La primera vez que envíes un mensaje, ChromaDB descarga el modelo de embeddings (unos 80 MB). Esa primera respuesta tarda más de lo normal.
+
+### 3. Frontend
+
+En otra terminal:
+
+```sh
+cd frontend
+npm install
+cp .env.example .env          # VITE_API_URL=http://localhost:8000
+npm run dev
+```
+
+Abre <http://localhost:5173>.
+
+Otros comandos útiles del frontend:
+
+- `npm run build`: comprueba los tipos y genera la build de producción.
+- `npm run lint`: ejecuta oxlint.
+- `npm run gen:types`: regenera `src/types/api.d.ts` a partir del OpenAPI del backend. El backend tiene que estar corriendo.
+
+---
+
+## 🧪 Tests
+
+Los tests del backend usan SQLite en un archivo temporal y sustituyen el LLM y ChromaDB por versiones falsas. No necesitan PostgreSQL, ni el `.env`, ni conexión a internet.
+
+```sh
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Qué cubren:
+
+- [`test_auth.py`](backend/tests/test_auth.py): registro, login, refresh, logout y revocación de sesiones. Un token deja de valer en cuanto se revoca su sesión.
+- [`test_access_control.py`](backend/tests/test_access_control.py): un usuario no puede leer variantes de mensajes ajenos. Comprueba la regla de los lorebooks (propio o no privado) al vincularlos a personajes, chats y escenarios, y que un lorebook que pasa a privado deja de llegar al prompt.
+- [`test_lorebook_visibility.py`](backend/tests/test_lorebook_visibility.py): publicar y despublicar lorebooks. Solo el dueño puede cambiar la visibilidad. Los públicos de otros usuarios aparecen en el listado, y los privados y ocultos no.
+- [`test_streaming.py`](backend/tests/test_streaming.py): envío y swipe por SSE, errores del LLM y desconexión del cliente. Verifica que no se retiene ninguna conexión a la base de datos mientras responde el LLM.
+- [`test_security_unit.py`](backend/tests/test_security_unit.py): hashing con Argon2, JWT y relaciones del ORM.
+
+---
+
+## ⚙️ Configuración
+
+Todas las variables del backend están en [`backend/.env.example`](backend/.env.example).
+
+| Variable | Obligatoria | Descripción |
+| :--- | :---: | :--- |
+| `DATABASE_URL` | ✅ | Conexión a PostgreSQL, por ejemplo `postgresql://user:pass@localhost:5432/rphub`. |
+| `JWT_SECRET_KEY` | ✅ | Clave larga y aleatoria. Genera una con `python -c "import secrets; print(secrets.token_urlsafe(64))"`. |
+| `OPENROUTER_API_KEY` | ✅ | API key de OpenRouter. |
+| `CORS_ALLOWED_ORIGINS` | | Orígenes del frontend separados por comas. Vacía por defecto. |
+| `REFRESH_COOKIE_SECURE` | | `true` por defecto. |
+| `SQL_ECHO` | | `false` por defecto. |
+| `LLM_DEBUG_LOG` | | `false` por defecto. |
+
+### Cookie de sesión y CORS
+
+- `REFRESH_COOKIE_SECURE` es `true` por defecto. Usa `false` solo para desarrollo local por HTTP.
+- `CORS_ALLOWED_ORIGINS` es una lista de orígenes del frontend separados por comas, con esquema y puerto cuando corresponda. Si queda vacía, ningún origen externo queda autorizado mediante CORS. Escribe los orígenes explícitamente y sin barra final. El valor `*` no está permitido.
+
+La cookie usa `SameSite=Lax`. Hospeda el frontend y la API en el mismo sitio para que el navegador envíe la cookie en las peticiones de renovación. En local, eso significa usar el mismo host en el navegador y en `VITE_API_URL`: `localhost` con `localhost`, no mezclado con `127.0.0.1`. En producción, usa HTTPS.
+
+### Depuración
+
+Actívalas solo en local, nunca en producción.
+
+- `SQL_ECHO=true` imprime en consola cada consulta SQL que ejecuta SQLAlchemy.
+- `LLM_DEBUG_LOG=true` guarda el texto completo de cada respuesta del modelo en `backend/debug_llm_raw_output.txt`. Ese archivo contiene conversaciones de los usuarios y está excluido de git.
+
+---
+
+## 🗄️ Migraciones
+
+El historial de migraciones vive en `backend/alembic/versions`. Ejecuta los comandos desde `backend/`, que es donde está `alembic.ini`. La URL de la base se lee de `backend/.env`.
+
+```sh
+cd backend
+python -m alembic upgrade head                           # aplicar migraciones
+python -m alembic revision --autogenerate -m "mensaje"   # crear una migración nueva
+python -m alembic check                                  # comprobar que los modelos y la BD coinciden
+```
+
+---
+
+## 📌 Documentación técnica
 
 | Sección | Descripción | Enlace directo |
 | :--- | :--- | :--- |
@@ -17,18 +138,17 @@
 | **03. API Reference** | Contratos de endpoints, autenticación y payloads | [Ver Endpoints](docs/03-api-reference.md) |
 | **04. Modelos & Prompts** | Lógica de prompts, contexto de memoria y parámetros | [Ver Configuración](docs/04-prompts-and-models.md) |
 
----
-
 ## 🛠️ Arquitectura General
 
 ```mermaid
 flowchart TD
-    User([Cliente / Frontend]) -->|HTTP / WebSocket| Gateway[API Gateway / FastAPI]
+    User([Cliente / Frontend]) -->|HTTP / SSE| Gateway[API FastAPI]
     Gateway --> Auth[Módulo de Autenticación]
     Gateway --> Engine[Motor de Orquestación LLM]
-    Engine --> Cache[(Contexto / Sesiones)]
-    Engine --> Provider[Proveedores de Inferencia LLM]
+    Engine --> DB[(PostgreSQL)]
+    Engine --> Vectors[(ChromaDB: lorebooks y memorias)]
+    Engine --> Provider[OpenRouter]
 ```
 
 > [!TIP]
-> Puedes abrir este repositorio directamente como una bóveda en **Obsidian** para editar notas con enlaces bidireccionales y vista de grafo.
+> Puedes abrir este repositorio como una bóveda de **Obsidian**. El grafo de estructura no está en git. Para generarlo, ejecuta `python generate_obsidian_graph.py`; se crea en `Obsidian_Structure_Graph/`.
