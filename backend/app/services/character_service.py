@@ -78,6 +78,8 @@ def link_lorebook(session: Session, user_id: uuid.UUID, character_id: uuid.UUID,
     char = get_character(session, user_id, character_id)
     if char.user_id != user_id:
         raise AppException(403, "FORBIDDEN", "Solo el autor puede vincular lorebooks")
+    from app.services import lorebook_service
+    lorebook_service.get_usable_lorebook(session, user_id, lorebook_id)
     character_lorebook_repo.link_lorebook(session, character_id, lorebook_id)
 
 def unlink_lorebook(session: Session, user_id: uuid.UUID, character_id: uuid.UUID, lorebook_id: uuid.UUID) -> None:

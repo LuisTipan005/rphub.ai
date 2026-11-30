@@ -60,8 +60,8 @@ def link_lorebook(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID, 
         raise AppException(403, "FORBIDDEN", "Only the author can link lorebooks")
         
     from app.services import lorebook_service
-    lorebook_service.get_lorebook(session, user_id, lorebook_id)
-    
+    lorebook_service.get_usable_lorebook(session, user_id, lorebook_id)
+
     scenario_repository.link_lorebook(session, scenario_id, lorebook_id)
 
 def unlink_lorebook(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID, lorebook_id: uuid.UUID) -> None:

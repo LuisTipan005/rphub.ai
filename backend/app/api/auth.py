@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Response, Cookie
 from sqlmodel import Session
 from pydantic import BaseModel
 
+from app.config import REFRESH_COOKIE_SECURE
 from app.db.postgres import get_session
 from app.schemas.user_schema import UserCreate, UserRead
 from app.services import auth_service
@@ -42,7 +43,7 @@ def login(login_req: LoginRequest, response: Response, session: Session = Depend
         httponly=True,
         max_age=7 * 24 * 60 * 60,  # 7 días en segundos
         samesite="lax",
-        secure=False  # TODO: Cambiar a True en producción con HTTPS
+        secure=REFRESH_COOKIE_SECURE,
     )
     
     return {"access_token": access_token, "token_type": "bearer"}
@@ -59,7 +60,12 @@ def refresh(response: Response, refresh_token: str | None = Cookie(default=None)
 def logout(response: Response, refresh_token: str | None = Cookie(default=None), session: Session = Depends(get_session)):
     if refresh_token:
         auth_service.logout(session, refresh_token)
-    response.delete_cookie("refresh_token")
+    response.delete_cookie(
+        "refresh_token",
+        httponly=True,
+        samesite="lax",
+        secure=REFRESH_COOKIE_SECURE,
+    )
     return {"message": "Sesión cerrada exitosamente"}
 
 from app.core.security import get_current_user, get_current_session_id

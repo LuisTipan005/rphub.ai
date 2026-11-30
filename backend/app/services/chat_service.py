@@ -3,7 +3,7 @@ from sqlmodel import Session
 from app.models.chat import Chat
 from app.models.message import Message, RoleEnum
 from app.schemas.chat_schema import ChatCreate, ChatUpdate
-from app.repositories import chat_repository, message_repository
+from app.repositories import chat_repository, message_repository, scenario_repository
 from app.services import character_service, persona_service
 from app.core.exceptions import AppException
 
@@ -40,7 +40,6 @@ def create_chat(session: Session, user_id: uuid.UUID, chat_in: ChatCreate) -> Ch
     
     # Auto-link lorebooks
     from app.repositories.character_lorebook_repository import character_lorebook_repo
-    from app.repositories.scenario_repository import scenario_repo
     from app.models.chat_lorebook import ChatLorebook
 
     lb_ids = set()
@@ -49,7 +48,7 @@ def create_chat(session: Session, user_id: uuid.UUID, chat_in: ChatCreate) -> Ch
         lb_ids.add(lb.id)
         
     if chat_in.scenario_id:
-        scen_lbs = scenario_repo.get_lorebooks(session, chat_in.scenario_id)
+        scen_lbs = scenario_repository.get_lorebooks(session, chat_in.scenario_id)
         for lb in scen_lbs:
             lb_ids.add(lb.id)
             
@@ -122,8 +121,8 @@ from app.schemas.chat_lorebook_schema import ChatLorebookCreate, ChatLorebookUpd
 def link_lorebook(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, link_in: ChatLorebookCreate) -> ChatLorebook:
     chat = get_chat(session, user_id, chat_id)
     
-    from app.services.lorebook_service import get_lorebook
-    lb = get_lorebook(session, user_id, link_in.lorebook_id)
+    from app.services.lorebook_service import get_usable_lorebook
+    lb = get_usable_lorebook(session, user_id, link_in.lorebook_id)
     
     existing = chat_repository.get_chat_lorebook(session, chat_id, link_in.lorebook_id)
     if existing:
