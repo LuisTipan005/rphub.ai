@@ -38,7 +38,8 @@ def build_system_prompt(
     if current_objective:
         system_prompt += f"## Mission Objective (CRITICAL)\n{resolve(current_objective)}\n\n"
         
-    if character.example_dialogue:
+    # En una misión, del personaje solo se usan nombre y personalidad
+    if character.example_dialogue and not scenario:
         system_prompt += f"## Example Dialogue\n{resolve(character.example_dialogue)}\n\n"
 
     # 3. Persona details

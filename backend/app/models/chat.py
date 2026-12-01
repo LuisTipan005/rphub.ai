@@ -13,6 +13,12 @@ if TYPE_CHECKING:
     from .memory import Memory
     from .scenario import Scenario
 
+class MissionStatus:
+    """Estados de una partida de misión (se guardan como texto en chats.mission_status)."""
+    IN_PROGRESS = "in_progress"
+    COMPLETED = "completed"
+
+
 class Chat(SQLModel, table=True):
     __tablename__ = "chats"
 
@@ -28,6 +34,10 @@ class Chat(SQLModel, table=True):
     
     scenario_id: Optional[uuid.UUID] = Field(default=None, foreign_key="scenarios.id", index=True)
     current_objective: Optional[str] = Field(default=None)
+    # Solo en las partidas de misiones (scenario_id no nulo): "in_progress" o "completed".
+    # Una partida completada es de solo lectura. Los chats normales lo tienen a None.
+    mission_status: Optional[str] = Field(default=None, max_length=20, index=True)
+    mission_completed_at: Optional[datetime] = Field(default=None)
     
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

@@ -23,7 +23,7 @@ app.add_middleware(
 app.add_middleware(LoggingMiddleware)
 app.add_middleware(RequestIDMiddleware)
 
-from app.api import auth, users, personas, characters, tags, lorebooks, chats, posts, models, scenarios
+from app.api import auth, users, personas, characters, tags, lorebooks, chats, posts, models, scenarios, missions
 app.include_router(auth.router, prefix="/api/auth")
 app.include_router(users.router, prefix="/api/users")
 app.include_router(personas.router, prefix="/api/personas")
@@ -34,6 +34,7 @@ app.include_router(chats.router, prefix="/api/chats")
 app.include_router(models.router, prefix="/api/models")
 app.include_router(posts.router, prefix="/api")
 app.include_router(scenarios.router, prefix="/api/scenarios")
+app.include_router(missions.router, prefix="/api/missions")
 
 from app.core.file_utils import UPLOAD_DIR
 

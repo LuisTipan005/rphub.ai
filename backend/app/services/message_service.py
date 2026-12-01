@@ -17,7 +17,7 @@ from app.models.message import Message, RoleEnum
 from app.models.message_variant import MessageVariant, VariantStatusEnum
 from app.schemas.message_schema import MessageCreate, MessageUpdate
 from app.repositories import message_repository, message_variant_repository, user_repository, chat_repository, lorebook_repository, chroma_repository
-from app.services.chat_service import get_chat
+from app.services.chat_service import ensure_writable, get_chat
 from app.core.exceptions import AppException
 from app.services import character_service, persona_service
 from app.services.llm_client import generate_character_response, generate_character_response_stream
@@ -330,6 +330,7 @@ def _generation_admission(session: Session, user_id: uuid.UUID):
 
 def prepare_send_message(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_in: MessageCreate) -> GenerationJob:
     chat = get_chat(session, user_id, chat_id)
+    ensure_writable(chat)
     system_prompt = _build_rag_system_prompt(session, user_id, chat, message_in.content)
 
     with _generation_admission(session, user_id):
@@ -359,6 +360,7 @@ def prepare_send_message(session: Session, user_id: uuid.UUID, chat_id: uuid.UUI
 
 def prepare_swipe(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_id: uuid.UUID) -> GenerationJob:
     chat = get_chat(session, user_id, chat_id)
+    ensure_writable(chat)
     msg = message_repository.get_message_by_id(session, message_id)
     if not msg or msg.chat_id != chat_id:
         raise AppException(404, "MESSAGE_NOT_FOUND", "Mensaje no encontrado")
@@ -503,6 +505,7 @@ def get_variants(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, messa
 
 def activate_variant(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_id: uuid.UUID, variant_id: uuid.UUID) -> Message:
     chat = get_chat(session, user_id, chat_id)
+    ensure_writable(chat)
     msg = message_repository.get_message_by_id(session, message_id)
     if not msg or msg.chat_id != chat_id:
         raise AppException(404, "MESSAGE_NOT_FOUND", "Mensaje no encontrado")
@@ -518,6 +521,7 @@ def activate_variant(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, m
 
 def update_message(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_id: uuid.UUID, update_in: MessageUpdate) -> Message:
     chat = get_chat(session, user_id, chat_id)
+    ensure_writable(chat)
     msg = message_repository.get_message_by_id(session, message_id)
     if not msg or msg.chat_id != chat_id:
         raise AppException(404, "MESSAGE_NOT_FOUND", "Mensaje no encontrado")
@@ -539,6 +543,7 @@ def update_message(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, mes
 
 def delete_message(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_id: uuid.UUID) -> None:
     chat = get_chat(session, user_id, chat_id)
+    ensure_writable(chat)
     msg = message_repository.get_message_by_id(session, message_id)
     if not msg or msg.chat_id != chat_id:
         raise AppException(404, "MESSAGE_NOT_FOUND", "Mensaje no encontrado")
@@ -551,6 +556,7 @@ def delete_message(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, mes
 
 def pin_message(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_id: uuid.UUID, is_pinned: bool) -> Message:
     chat = get_chat(session, user_id, chat_id)
+    ensure_writable(chat)
     msg = message_repository.get_message_by_id(session, message_id)
     if not msg or msg.chat_id != chat_id:
         raise AppException(404, "MESSAGE_NOT_FOUND", "Mensaje no encontrado")

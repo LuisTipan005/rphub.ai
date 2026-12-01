@@ -50,7 +50,8 @@ def _get_validated_history(session: Session, chat_id: uuid_lib.UUID, character_i
     from app.services.message_service import build_message_history
     from app.repositories import chat_repository
     chat = chat_repository.get_chat_by_id(session, chat_id)
-    if not chat or chat.user_id != user_id or chat.character_id != character_id:
+    # Las partidas de misiones son un modo aparte: no cuentan como conversación para el feed
+    if not chat or chat.user_id != user_id or chat.character_id != character_id or chat.scenario_id is not None:
         raise NoConversationHistoryException()
     history = build_message_history(session, chat_id)
     if len(history) <= 1:

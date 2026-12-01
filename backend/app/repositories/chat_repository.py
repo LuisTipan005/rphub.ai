@@ -21,7 +21,10 @@ def get_chats_by_user(
     character_id: uuid.UUID | None = None,
     persona_id: uuid.UUID | None = None,
 ) -> list[Chat]:
-    statement = select(Chat).where(Chat.user_id == user_id, Chat.is_archived == archived)
+    # Solo chats normales: las partidas de misiones se listan aparte (GET /missions/runs)
+    statement = select(Chat).where(
+        Chat.user_id == user_id, Chat.is_archived == archived, Chat.scenario_id.is_(None)
+    )
     if character_id:
         statement = statement.where(Chat.character_id == character_id)
     if persona_id:

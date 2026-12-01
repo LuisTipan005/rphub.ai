@@ -1,6 +1,6 @@
 import uuid
 from sqlmodel import Session
-from app.models.chat import Chat
+from app.models.chat import Chat, MissionStatus
 from app.models.message import Message, RoleEnum
 from app.schemas.chat_schema import ChatCreate, ChatUpdate
 from app.repositories import chat_repository, message_repository, scenario_repository
@@ -25,41 +25,53 @@ def get_chat(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID) -> Chat:
         raise AppException(404, "CHAT_NOT_FOUND", "Chat no encontrado")
     return chat
 
+def ensure_writable(chat: Chat) -> None:
+    """Una partida de misión completada es de solo lectura."""
+    if chat.mission_status == MissionStatus.COMPLETED:
+        raise AppException(409, "MISSION_COMPLETED", "Esta misión está terminada: solo se puede leer.")
+
+
 def create_chat(session: Session, user_id: uuid.UUID, chat_in: ChatCreate) -> Chat:
-    # 1. Validar que el usuario tiene acceso al character y la persona
+    # Con misión, el chat es una partida: se retoma la que esté en curso (ver mission_service)
+    if chat_in.scenario_id:
+        from app.services import mission_service
+        chat, _resumed = mission_service.start_or_resume(
+            session, user_id, chat_in.scenario_id, chat_in.character_id, chat_in.persona_id,
+            chat_in.model, chat_in.temperature,
+        )
+        return chat
+
     char = character_service.get_character(session, user_id, chat_in.character_id)
     persona = persona_service.get_persona(session, user_id, chat_in.persona_id)
-    
+    return create_chat_with(session, user_id, char, persona, chat_in.model, chat_in.temperature)
+
+
+def create_chat_with(session: Session, user_id: uuid.UUID, char, persona, model: str, temperature: float, scenario=None) -> Chat:
+    """Crea el chat ya validado. Con `scenario`, es una partida de misión: empieza con el
+    escenario de apertura, copia el objetivo y solo vincula los lorebooks de la misión
+    (de la ficha del personaje, una partida solo usa nombre y personalidad)."""
     new_chat = Chat(
         user_id=user_id,
-        persona_id=chat_in.persona_id,
-        character_id=chat_in.character_id,
-        scenario_id=chat_in.scenario_id,
-        model=chat_in.model,
-        temperature=chat_in.temperature
+        persona_id=persona.id,
+        character_id=char.id,
+        scenario_id=scenario.id if scenario else None,
+        model=model,
+        temperature=temperature,
     )
-    
-    scenario = None
-    if chat_in.scenario_id:
-        from app.services import scenario_service
-        scenario = scenario_service.get_scenario(session, user_id, chat_in.scenario_id)
+    if scenario:
         new_chat.current_objective = scenario.objective
+        new_chat.mission_status = MissionStatus.IN_PROGRESS
 
     chat_repository.create_chat(session, new_chat)
-    
-    # Auto-link lorebooks
+
+    # Lorebooks: los del personaje en un chat normal; solo los de la misión en una partida
     from app.repositories.character_lorebook_repository import character_lorebook_repo
     from app.models.chat_lorebook import ChatLorebook
 
-    lb_ids = set()
-    char_lbs = character_lorebook_repo.get_lorebooks(session, char.id)
-    for lb in char_lbs:
-        lb_ids.add(lb.id)
-        
-    if chat_in.scenario_id:
-        scen_lbs = scenario_repository.get_lorebooks(session, chat_in.scenario_id)
-        for lb in scen_lbs:
-            lb_ids.add(lb.id)
+    if scenario:
+        lb_ids = {lb.id for lb in scenario_repository.get_lorebooks(session, scenario.id)}
+    else:
+        lb_ids = {lb.id for lb in character_lorebook_repo.get_lorebooks(session, char.id)}
             
     for lb_id in lb_ids:
         cl = ChatLorebook(chat_id=new_chat.id, lorebook_id=lb_id, is_active=True)
@@ -106,6 +118,8 @@ def update_chat(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, chat_i
     from app.core.llm_models import AVAILABLE_MODELS
     chat = get_chat(session, user_id, chat_id)
     update_data = chat_in.model_dump(exclude_unset=True)
+    if "current_objective" in update_data and chat.scenario_id is not None:
+        raise AppException(400, "OBJECTIVE_LOCKED", "El objetivo de una misión no se puede cambiar.")
     if "model" in update_data and update_data["model"] not in AVAILABLE_MODELS:
         raise AppException(400, "INVALID_MODEL", f"Modelo no soportado: '{update_data['model']}'. Usa GET /api/models para ver los disponibles.")
     for key, value in update_data.items():

@@ -21,6 +21,8 @@ class ChatRead(BaseModel):
     context_summary: Optional[str] = None
     scenario_id: Optional[uuid.UUID] = None
     current_objective: Optional[str] = None
+    mission_status: Optional[str] = None
+    mission_completed_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
     

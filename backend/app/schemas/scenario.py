@@ -1,3 +1,4 @@
+from app.models.character import VisibilityEnum
 from typing import Optional, List
 import uuid
 from datetime import datetime
@@ -8,7 +9,7 @@ class ScenarioBase(BaseModel):
     description: Optional[str] = None
     opening_scenario: str
     objective: Optional[str] = None
-    visibility: str = "private"
+    visibility: VisibilityEnum = VisibilityEnum.private
 
 class ScenarioCreate(ScenarioBase):
     pass
@@ -18,7 +19,7 @@ class ScenarioUpdate(BaseModel):
     description: Optional[str] = None
     opening_scenario: Optional[str] = None
     objective: Optional[str] = None
-    visibility: Optional[str] = None
+    visibility: Optional[VisibilityEnum] = None
 
 class ScenarioRead(ScenarioBase):
     id: uuid.UUID
@@ -29,3 +30,9 @@ class ScenarioRead(ScenarioBase):
 
     class Config:
         from_attributes = True
+
+
+class ScenarioDeletionImpact(BaseModel):
+    """Partidas que se borrarán con la misión. Lo muestra el diálogo de confirmación."""
+    own_runs: int
+    other_users_runs: int

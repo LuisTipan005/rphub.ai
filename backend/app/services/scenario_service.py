@@ -3,7 +3,13 @@ import uuid
 from sqlmodel import Session
 from app.models.scenario import Scenario
 from app.models.lorebook import Lorebook
-from app.schemas.scenario import ScenarioCreate, ScenarioUpdate, ScenarioRead
+from sqlalchemy import delete, func
+from sqlmodel import select
+from app.core.pagination import Page
+from app.models.chat import Chat
+from app.models.scenario_lorebook import ScenarioLorebook
+from app.schemas.scenario import ScenarioCreate, ScenarioDeletionImpact, ScenarioUpdate, ScenarioRead
+from app.services import chat_cleanup
 from app.repositories import scenario_repository
 from app.core.exceptions import AppException
 
@@ -13,12 +19,13 @@ def get_scenario(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) -
         raise AppException(404, "SCENARIO_NOT_FOUND", "Escenario no encontrado")
     
     if scenario.user_id != user_id and scenario.visibility == "private":
-        raise AppException(403, "FORBIDDEN", "Not authorized to access this scenario")
+        raise AppException(403, "FORBIDDEN", "No tienes acceso a este escenario")
         
     return scenario
 
-def get_scenarios(session: Session, user_id: uuid.UUID, skip: int = 0, limit: int = 20) -> List[ScenarioRead]:
-    scenarios = scenario_repository.get_multi(session, user_id=user_id, skip=skip, limit=limit)
+def get_scenarios(session: Session, user_id: uuid.UUID, page: Page) -> List[ScenarioRead]:
+    """Las misiones del usuario y las públicas, más nuevas primero."""
+    scenarios = scenario_repository.get_multi(session, user_id=user_id, page=page)
     scenario_ids = [s.id for s in scenarios]
     counts = scenario_repository.get_lorebook_counts_for_scenarios(session, scenario_ids)
     
@@ -44,11 +51,30 @@ def update_scenario(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID
         
     return scenario_repository.update(session, scenario)
 
-def delete_scenario(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) -> None:
+def _get_own_scenario_for_deletion(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) -> Scenario:
     scenario = get_scenario(session, user_id, scenario_id)
     if scenario.user_id != user_id:
         raise AppException(403, "FORBIDDEN", "Solo el autor puede borrar este escenario")
-    scenario_repository.delete(session, scenario)
+    return scenario
+
+def get_deletion_impact(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) -> ScenarioDeletionImpact:
+    _get_own_scenario_for_deletion(session, user_id, scenario_id)
+    runs = select(func.count()).select_from(Chat).where(Chat.scenario_id == scenario_id)
+    return ScenarioDeletionImpact(
+        own_runs=session.exec(runs.where(Chat.user_id == user_id)).one(),
+        other_users_runs=session.exec(runs.where(Chat.user_id != user_id)).one(),
+    )
+
+def delete_scenario(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) -> None:
+    """Borra la misión con sus partidas (de todos los usuarios, con mensajes y memorias)
+    y sus vínculos con lorebooks. Los lorebooks en sí no se borran. Sin misión, una
+    partida se convertiría en un chat normal a medias, por eso se borra."""
+    scenario = _get_own_scenario_for_deletion(session, user_id, scenario_id)
+    chat_ids = chat_cleanup.delete_chats(session, chat_cleanup.chats_where(session, Chat.scenario_id == scenario_id))
+    session.execute(delete(ScenarioLorebook).where(ScenarioLorebook.scenario_id == scenario_id))
+    session.expire(scenario)
+    scenario_repository.delete(session, scenario)  # hace commit
+    chat_cleanup.purge_memory_vectors(chat_ids)
 
 def get_lorebooks(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) -> List[Lorebook]:
     get_scenario(session, user_id, scenario_id) # Access check

@@ -1,3 +1,5 @@
+from app.core.pagination import Page, page_params
+from app.schemas.scenario import ScenarioDeletionImpact
 from typing import List
 import uuid
 from fastapi import APIRouter, Depends
@@ -21,12 +23,11 @@ def create_scenario(
 
 @router.get("/", response_model=List[ScenarioRead])
 def get_scenarios(
-    skip: int = 0,
-    limit: int = 20,
+    page: Page = Depends(page_params),
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    return scenario_service.get_scenarios(session, current_user.id, skip=skip, limit=limit)
+    return scenario_service.get_scenarios(session, current_user.id, page)
 
 @router.get("/{scenario_id}", response_model=ScenarioRead)
 def get_scenario(
@@ -44,6 +45,15 @@ def update_scenario(
     session: Session = Depends(get_session)
 ):
     return scenario_service.update_scenario(session, current_user.id, scenario_id, scenario_in)
+
+@router.get("/{scenario_id}/deletion-impact", response_model=ScenarioDeletionImpact)
+def get_scenario_deletion_impact(
+    scenario_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session)
+):
+    """Cuántas partidas se borrarán con la misión. Solo para su autor."""
+    return scenario_service.get_deletion_impact(session, current_user.id, scenario_id)
 
 @router.delete("/{scenario_id}")
 def delete_scenario(

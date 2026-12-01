@@ -1,3 +1,4 @@
+from app.core.pagination import Page, paginate
 from typing import List, Optional, Tuple
 import uuid
 from sqlmodel import Session, select, func
@@ -8,19 +9,16 @@ from app.models.lorebook import Lorebook
 def get(session: Session, scenario_id: uuid.UUID) -> Optional[Scenario]:
     return session.get(Scenario, scenario_id)
 
-def get_multi(
-    session: Session, user_id: uuid.UUID, skip: int = 0, limit: int = 20
-) -> List[Scenario]:
+def get_multi(session: Session, user_id: uuid.UUID, page: Page) -> List[Scenario]:
     statement = (
         select(Scenario)
         .where(
             (Scenario.user_id == user_id) | 
             (Scenario.visibility == "public")
         )
-        .offset(skip)
-        .limit(limit)
+        .order_by(Scenario.created_at.desc(), Scenario.id)
     )
-    return list(session.exec(statement).all())
+    return list(session.exec(paginate(statement, page)).all())
 
 def get_lorebook_counts_for_scenarios(
     session: Session, scenario_ids: List[uuid.UUID]
