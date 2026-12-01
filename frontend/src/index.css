@@ -1,15 +1,22 @@
 @import "tailwindcss";
 
 @theme {
-  --color-base: #12100E;
-  --color-surface: #1C1815;
-  --color-surface2: #252019;
-  --color-warm: #E8E1D3;
-  --color-muted: #A89F8C;
-  --color-bronze: #8B6F47;
-  --color-bronze-light: #A6875C;
-  --color-rust: #C4472E;
-  --color-sage: #5C6E5A;
+  --color-ink: #000000;
+  --color-petrol: #071012;
+  --color-base: #0e0e0e;
+  --color-panel: #101010;
+  --color-surface: #131313;
+  --color-tile: #161616;
+  --color-raised: #191919;
+  --color-edge: #202020;
+  --color-edge-strong: #565656;
+  --color-muted: #878787;
+  --color-foreground: #ececec;
+  --color-primary: #e3ff50;
+  --color-primary-hover: #efff93;
+  --color-success: #85ed75;
+  --color-danger: #ff8e86;
+  --color-danger-hover: #ffb4ae;
 
   --font-display: 'Fraunces', serif;
   --font-body: 'Inter', sans-serif;
@@ -18,8 +25,28 @@
   --radius-card: 4px;
   --radius: 3px;
 
-  --shadow-glow-bronze: 0 0 24px 4px rgba(139, 111, 71, 0.35);
-  --shadow-glow-bronze-sm: 0 0 12px 2px rgba(139, 111, 71, 0.25);
+  --shadow-glow-primary: 0 0 24px 4px rgb(227 255 80 / 0.20);
+  --shadow-glow-primary-sm: 0 0 12px 2px rgb(227 255 80 / 0.15);
+}
+
+@utility markdown-content {
+  color: var(--color-white);
+
+  & :where(h1, h2, h3, h4, h5, h6) {
+    margin-block: 0.75em 0.35em;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  & :where(h1) { font-size: 1.5em; }
+  & :where(h2) { font-size: 1.3em; }
+  & :where(h3) { font-size: 1.15em; }
+
+  & :where(blockquote) {
+    margin-block: 0.75em;
+    padding-inline-start: 0.75em;
+    border-inline-start: 2px solid var(--color-muted);
+  }
 }
 
 @utility animate-in {
@@ -73,12 +100,9 @@
 
 @layer base {
   body {
-    background-color: #12100E;
-    background-image: radial-gradient(ellipse 80% 60% at 50% -10%,
-        rgba(139, 111, 71, 0.08),
-        transparent 60%);
-    background-attachment: fixed;
-    color: #E8E1D3;
+    color-scheme: dark;
+    background-color: var(--color-base);
+    color: var(--color-foreground);
     font-family: 'Inter', sans-serif;
   }
 
@@ -89,16 +113,16 @@
   }
 
   ::-webkit-scrollbar-track {
-    background: #12100E;
+    background: var(--color-base);
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #252019;
+    background: var(--color-edge);
     border-radius: 6px;
-    border: 2px solid #12100E;
+    border: 2px solid var(--color-base);
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #3a3227;
+    background: var(--color-edge-strong);
   }
 }

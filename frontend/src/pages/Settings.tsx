@@ -105,9 +105,9 @@ export default function Settings() {
   if (isLoadingSettings || isLoadingUsage) {
     return (
       <div className="flex space-x-2 justify-center items-center h-64">
-        <div className="w-2 h-2 bg-[#8B6F47] rounded-full animate-pulse [animation-delay:0ms]"></div>
-        <div className="w-2 h-2 bg-[#8B6F47] rounded-full animate-pulse [animation-delay:150ms]"></div>
-        <div className="w-2 h-2 bg-[#8B6F47] rounded-full animate-pulse [animation-delay:300ms]"></div>
+        <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:0ms]"></div>
+        <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:150ms]"></div>
+        <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:300ms]"></div>
       </div>
     );
   }
@@ -123,8 +123,8 @@ export default function Settings() {
       
       {/* Header & Title */}
       <div className="w-full max-w-2xl text-center mb-8">
-        <h1 className="font-display text-3xl text-[#E8E1D3] tracking-tight mb-2">Configuración</h1>
-        <p className="text-[#A89F8C] font-body text-sm">Gestiona tus preferencias de cuenta, interfaz y conexiones globales.</p>
+        <h1 className="font-display text-3xl text-foreground tracking-tight mb-2">Configuración</h1>
+        <p className="text-muted font-body text-sm">Gestiona tus preferencias de cuenta, interfaz y conexiones globales.</p>
       </div>
 
       {/* Horizontal Navigation Tabs */}
@@ -136,8 +136,8 @@ export default function Settings() {
               onClick={() => setActiveTab(tab.id)}
               className={`pb-3 font-body text-sm transition-colors duration-200 ${
                 activeTab === tab.id
-                  ? 'text-[#A6875C] border-b-2 border-[#8B6F47] font-medium'
-                  : 'text-[#A89F8C] hover:text-[#E8E1D3]'
+                  ? 'text-primary-hover border-b-2 border-primary font-medium'
+                  : 'text-muted hover:text-foreground'
               }`}
             >
               {tab.label}
@@ -147,15 +147,15 @@ export default function Settings() {
       </div>
 
       {/* Main Form Card */}
-      <div className="w-full max-w-2xl bg-[#1C1815] border border-white/5 rounded-[4px] p-8 space-y-6 shadow-2xl">
+      <div className="w-full max-w-2xl bg-surface border border-white/5 rounded-[4px] p-8 space-y-6 shadow-2xl">
         
         {/* TAB 1: CUENTA & PERFIL */}
         {activeTab === 'cuenta' && (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <h2 className="font-display text-xl text-[#E8E1D3] border-b border-white/5 pb-4">Información de Perfil</h2>
+            <h2 className="font-display text-xl text-foreground border-b border-white/5 pb-4">Información de Perfil</h2>
             
             <div className="flex items-center gap-6">
-              <div className="w-16 h-16 rounded-full overflow-hidden bg-[#252019] border border-white/10 shrink-0 flex items-center justify-center text-[#A6875C] font-display text-2xl">
+              <div className="w-16 h-16 rounded-full overflow-hidden bg-tile border border-white/10 shrink-0 flex items-center justify-center text-primary-hover font-display text-2xl">
                 {avatarUrl ? (
                   <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
                 ) : (
@@ -165,7 +165,7 @@ export default function Settings() {
               <button 
                 onClick={() => fileInputRef.current?.click()}
                 disabled={updateAvatar.isPending}
-                className="bg-[#252019] border border-white/10 text-[#E8E1D3] hover:bg-[#8B6F47]/10 transition-colors text-xs px-3 py-2 rounded-[3px] font-medium disabled:opacity-50"
+                className="bg-tile border border-white/10 text-foreground hover:bg-primary/10 transition-colors text-xs px-3 py-2 rounded-[3px] font-medium disabled:opacity-50"
               >
                 {updateAvatar.isPending ? 'Subiendo...' : 'Cambiar foto'}
               </button>
@@ -180,51 +180,51 @@ export default function Settings() {
 
             <div className="space-y-4 pt-2">
               <div className="space-y-1.5">
-                <label className="block font-mono text-[11px] uppercase tracking-widest text-[#A89F8C]">Nombre de Usuario</label>
+                <label className="block font-mono text-[11px] uppercase tracking-widest text-muted">Nombre de Usuario</label>
                 <input 
                   type="text"
                   name="username"
                   value={profileData.username}
                   onChange={handleChange}
-                  className="w-full bg-[#1C1815] border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-[#E8E1D3] placeholder:text-[#A89F8C]/60 focus:border-[#8B6F47] focus:ring-2 focus:ring-[#8B6F47]/25 outline-none transition-all"
+                  className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none transition-all"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="block font-mono text-[11px] uppercase tracking-widest text-[#A89F8C]">Correo Electrónico</label>
+                <label className="block font-mono text-[11px] uppercase tracking-widest text-muted">Correo Electrónico</label>
                 <input 
                   type="email"
                   name="email"
                   value={profileData.email}
                   onChange={handleChange}
-                  className="w-full bg-[#1C1815] border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-[#E8E1D3] placeholder:text-[#A89F8C]/60 focus:border-[#8B6F47] focus:ring-2 focus:ring-[#8B6F47]/25 outline-none transition-all"
+                  className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none transition-all"
                 />
               </div>
             </div>
 
             <hr className="border-white/5 my-6" />
 
-            <h2 className="font-display text-xl text-[#E8E1D3] border-b border-white/5 pb-4 mt-6">Seguridad</h2>
+            <h2 className="font-display text-xl text-foreground border-b border-white/5 pb-4 mt-6">Seguridad</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
               <div className="space-y-1.5">
-                <label className="block font-mono text-[11px] uppercase tracking-widest text-[#A89F8C]">Contraseña Actual</label>
+                <label className="block font-mono text-[11px] uppercase tracking-widest text-muted">Contraseña Actual</label>
                 <input 
                   type="password"
                   name="current_password"
                   value={passwordData.current_password}
                   onChange={handleChange}
                   placeholder="••••••••"
-                  className="w-full bg-[#1C1815] border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-[#E8E1D3] placeholder:text-[#A89F8C]/60 focus:border-[#8B6F47] focus:ring-2 focus:ring-[#8B6F47]/25 outline-none transition-all"
+                  className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none transition-all"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="block font-mono text-[11px] uppercase tracking-widest text-[#A89F8C]">Nueva Contraseña</label>
+                <label className="block font-mono text-[11px] uppercase tracking-widest text-muted">Nueva Contraseña</label>
                 <input 
                   type="password"
                   name="new_password"
                   value={passwordData.new_password}
                   onChange={handleChange}
                   placeholder="••••••••"
-                  className="w-full bg-[#1C1815] border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-[#E8E1D3] placeholder:text-[#A89F8C]/60 focus:border-[#8B6F47] focus:ring-2 focus:ring-[#8B6F47]/25 outline-none transition-all"
+                  className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none transition-all"
                 />
               </div>
             </div>
@@ -234,17 +234,17 @@ export default function Settings() {
         {/* TAB 2: INTERFAZ Y NOTIFICACIONES */}
         {activeTab === 'interfaz' && (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <h2 className="font-display text-xl text-[#E8E1D3] border-b border-white/5 pb-4">Preferencias Globales</h2>
+            <h2 className="font-display text-xl text-foreground border-b border-white/5 pb-4">Preferencias Globales</h2>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1.5">
-                <label htmlFor="theme" className="block font-mono text-[11px] uppercase tracking-widest text-[#A89F8C]">Tema</label>
+                <label htmlFor="theme" className="block font-mono text-[11px] uppercase tracking-widest text-muted">Tema</label>
                 <select
                   id="theme"
                   name="theme"
                   value={formData.theme || 'dark'}
                   onChange={handleChange}
-                  className="w-full bg-[#1C1815] border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-[#E8E1D3] focus:border-[#8B6F47] focus:ring-2 focus:ring-[#8B6F47]/25 outline-none appearance-none transition-all"
+                  className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none appearance-none transition-all"
                 >
                   <option value="dark">Oscuro (Predeterminado)</option>
                   <option value="midnight">Medianoche</option>
@@ -252,13 +252,13 @@ export default function Settings() {
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="language" className="block font-mono text-[11px] uppercase tracking-widest text-[#A89F8C]">Idioma</label>
+                <label htmlFor="language" className="block font-mono text-[11px] uppercase tracking-widest text-muted">Idioma</label>
                 <select
                   id="language"
                   name="language"
                   value={formData.language || 'es'}
                   onChange={handleChange}
-                  className="w-full bg-[#1C1815] border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-[#E8E1D3] focus:border-[#8B6F47] focus:ring-2 focus:ring-[#8B6F47]/25 outline-none appearance-none transition-all"
+                  className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none appearance-none transition-all"
                 >
                   <option value="es">Español</option>
                   <option value="en">English</option>
@@ -267,10 +267,10 @@ export default function Settings() {
             </div>
 
             <div className="space-y-4 pt-2">
-              <label className="flex items-center justify-between cursor-pointer p-4 border border-white/5 rounded-[4px] bg-[#252019]/50 hover:border-[#8B6F47]/30 transition-colors group">
+              <label className="flex items-center justify-between cursor-pointer p-4 border border-white/5 rounded-[4px] bg-tile/50 hover:border-primary/30 transition-colors group">
                 <div className="flex-1 pr-4">
-                  <div className="text-[#E8E1D3] font-medium font-body text-sm mb-0.5">Filtro NSFW</div>
-                  <div className="text-[#A89F8C] text-xs font-body leading-relaxed">Permitir contenido no seguro para el trabajo o explícito en los chats.</div>
+                  <div className="text-foreground font-medium font-body text-sm mb-0.5">Filtro NSFW</div>
+                  <div className="text-muted text-xs font-body leading-relaxed">Permitir contenido no seguro para el trabajo o explícito en los chats.</div>
                 </div>
                 <div className="relative inline-flex items-center cursor-pointer shrink-0">
                   <input 
@@ -280,14 +280,14 @@ export default function Settings() {
                     onChange={handleChange} 
                     className="sr-only peer" 
                   />
-                  <div className="w-11 h-6 bg-[#1C1815] border border-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[#A89F8C] after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#8B6F47] peer-checked:after:bg-[#12100E] peer-checked:border-[#8B6F47]"></div>
+                  <div className="w-11 h-6 bg-surface border border-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-muted after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary peer-checked:after:bg-base peer-checked:border-primary"></div>
                 </div>
               </label>
 
-              <label className="flex items-center justify-between cursor-pointer p-4 border border-white/5 rounded-[4px] bg-[#252019]/50 hover:border-[#8B6F47]/30 transition-colors group">
+              <label className="flex items-center justify-between cursor-pointer p-4 border border-white/5 rounded-[4px] bg-tile/50 hover:border-primary/30 transition-colors group">
                 <div className="flex-1 pr-4">
-                  <div className="text-[#E8E1D3] font-medium font-body text-sm mb-0.5">Notificaciones Globales</div>
-                  <div className="text-[#A89F8C] text-xs font-body leading-relaxed">Recibir alertas de fondo o actualizaciones del sistema.</div>
+                  <div className="text-foreground font-medium font-body text-sm mb-0.5">Notificaciones Globales</div>
+                  <div className="text-muted text-xs font-body leading-relaxed">Recibir alertas de fondo o actualizaciones del sistema.</div>
                 </div>
                 <div className="relative inline-flex items-center cursor-pointer shrink-0">
                   <input 
@@ -297,7 +297,7 @@ export default function Settings() {
                     onChange={handleChange} 
                     className="sr-only peer" 
                   />
-                  <div className="w-11 h-6 bg-[#1C1815] border border-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[#A89F8C] after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#8B6F47] peer-checked:after:bg-[#12100E] peer-checked:border-[#8B6F47]"></div>
+                  <div className="w-11 h-6 bg-surface border border-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-muted after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary peer-checked:after:bg-base peer-checked:border-primary"></div>
                 </div>
               </label>
             </div>
@@ -307,24 +307,24 @@ export default function Settings() {
         {/* TAB 3: AVANZADO / API */}
         {activeTab === 'avanzado' && (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <h2 className="font-display text-xl text-[#E8E1D3] border-b border-white/5 pb-4">Conexiones & API</h2>
+            <h2 className="font-display text-xl text-foreground border-b border-white/5 pb-4">Conexiones & API</h2>
             
             <div className="space-y-1.5">
-              <label className="block font-mono text-[11px] uppercase tracking-widest text-[#A89F8C]">OpenRouter API Key</label>
+              <label className="block font-mono text-[11px] uppercase tracking-widest text-muted">OpenRouter API Key</label>
               <input 
                 type="password" 
                 placeholder="sk-or-v1-..." 
-                className="w-full bg-[#1C1815] border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-[#E8E1D3] placeholder:text-[#A89F8C]/30 focus:border-[#8B6F47] focus:ring-2 focus:ring-[#8B6F47]/25 outline-none transition-all opacity-70 cursor-not-allowed" 
+                className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground placeholder:text-muted/30 focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none transition-all opacity-70 cursor-not-allowed"
                 disabled 
               />
-              <p className="text-[10px] font-body text-[#A89F8C] mt-1">Disponible próximamente (Bring Your Own Key).</p>
+              <p className="text-[10px] font-body text-muted mt-1">Disponible próximamente (Bring Your Own Key).</p>
             </div>
             
             <div className="pt-4 border-t border-white/5">
-              <label className="block font-mono text-[11px] uppercase tracking-widest text-[#A89F8C] mb-2">Estadísticas de Uso</label>
-              <div className="bg-[#252019]/50 border border-white/5 rounded-[4px] px-4 py-3 font-mono text-sm text-[#A89F8C] flex items-center justify-between">
+              <label className="block font-mono text-[11px] uppercase tracking-widest text-muted mb-2">Estadísticas de Uso</label>
+              <div className="bg-tile/50 border border-white/5 rounded-[4px] px-4 py-3 font-mono text-sm text-muted flex items-center justify-between">
                 <span>Tokens Usados:</span> 
-                <span className="text-[#E8E1D3] font-mono">{usage?.total_tokens_used?.toLocaleString() || 0}</span>
+                <span className="text-foreground font-mono">{usage?.total_tokens_used?.toLocaleString() || 0}</span>
               </div>
             </div>
           </div>
@@ -335,7 +335,7 @@ export default function Settings() {
           <button 
             onClick={handleSave}
             disabled={updateSettings.isPending || updateProfile.isPending || changePassword.isPending}
-            className="bg-[#8B6F47] text-[#12100E] text-sm font-medium px-6 py-2.5 rounded-[3px] hover:bg-[#A6875C] active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none"
+            className="bg-primary text-ink text-sm font-medium px-6 py-2.5 rounded-[3px] hover:bg-primary-hover active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none"
           >
             {(updateSettings.isPending || updateProfile.isPending || changePassword.isPending) ? 'Guardando...' : 'Guardar Cambios'}
           </button>

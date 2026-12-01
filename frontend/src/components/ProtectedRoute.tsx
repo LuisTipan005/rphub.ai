@@ -5,7 +5,7 @@ export const ProtectedRoute = () => {
   const status = useAuthStore((state) => state.status);
 
   if (status === 'loading') {
-    return <div className="min-h-screen bg-background flex items-center justify-center text-textWarm">Cargando perfil...</div>;
+    return <div className="min-h-screen bg-base flex items-center justify-center text-foreground">Cargando perfil...</div>;
   }
 
   if (status === 'unauthenticated') {

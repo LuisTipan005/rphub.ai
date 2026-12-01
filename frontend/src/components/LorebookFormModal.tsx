@@ -70,10 +70,10 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-base/80 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="bg-surface border border-white/10 rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200">
         <div className="flex items-center justify-between p-6 border-b border-white/5 shrink-0">
-          <h2 className="text-xl font-display text-warm">
+          <h2 className="text-xl font-display text-foreground">
             {lorebook ? 'Editar Lorebook' : 'Nuevo Lorebook'}
           </h2>
-          <button onClick={onClose} className="text-muted hover:text-warm transition-colors">
+          <button onClick={onClose} className="text-muted hover:text-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
@@ -81,7 +81,7 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
         <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
           <form id="lorebook-form" onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2">
-              <label htmlFor="name" className="block text-xs font-mono tracking-widest uppercase text-muted">Nombre <span className="text-rust">*</span></label>
+              <label htmlFor="name" className="block text-xs font-mono tracking-widest uppercase text-muted">Nombre <span className="text-danger">*</span></label>
               <input
                 type="text"
                 id="name"
@@ -89,7 +89,7 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
                 required
                 value={formData.name}
                 onChange={handleChange}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all"
+                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
                 placeholder="Ej. Mundo Cyberpunk 2077"
               />
             </div>
@@ -102,7 +102,7 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
                 value={formData.description}
                 onChange={handleChange}
                 rows={3}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all resize-y"
+                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all resize-y"
                 placeholder="Reglas del mundo, corporaciones, implantes..."
               />
             </div>
@@ -114,7 +114,7 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
                 name="visibility"
                 value={formData.visibility}
                 onChange={handleChange}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all appearance-none"
+                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-foreground focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all appearance-none"
               >
                 {VISIBILITY_OPTIONS.map(opt => (
                   <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -134,7 +134,7 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
                   <label className="flex items-center gap-2 text-xs font-mono tracking-widest uppercase text-muted">
                     <Users size={12} />
                     Personajes Vinculados
-                    {isLinkPending && <Loader2 size={12} className="animate-spin text-bronze" />}
+                    {isLinkPending && <Loader2 size={12} className="animate-spin text-primary" />}
                   </label>
                   <span className="text-[10px] text-muted">{linkedCharacterIds.size} vinculado{linkedCharacterIds.size !== 1 ? 's' : ''}</span>
                 </div>
@@ -151,8 +151,8 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
                           disabled={isLinkPending}
                           className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg border text-left transition-all disabled:opacity-60 ${
                             isLinked
-                              ? 'bg-bronze/10 border-bronze/40 text-warm'
-                              : 'bg-base/50 border-white/8 text-muted hover:border-white/20 hover:text-warm'
+                              ? 'bg-primary/10 border-primary/40 text-foreground'
+                              : 'bg-base/50 border-white/8 text-muted hover:border-white/20 hover:text-foreground'
                           }`}
                         >
                           <div className="flex items-center gap-3 overflow-hidden">
@@ -166,9 +166,9 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
                             <p className="text-sm font-body font-medium truncate">{char.name}</p>
                           </div>
                           <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-all ${
-                            isLinked ? 'bg-bronze border-bronze' : 'border-white/20'
+                            isLinked ? 'bg-primary border-primary' : 'border-white/20'
                           }`}>
-                            {isLinked && <Check size={10} className="text-base" />}
+                            {isLinked && <Check size={10} className="text-ink" />}
                           </div>
                         </button>
                       );
@@ -202,7 +202,7 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
             type="button"
             onClick={onClose}
             disabled={isPending}
-            className="px-4 py-2 rounded font-body text-sm font-medium text-muted hover:text-warm transition-colors disabled:opacity-50"
+            className="px-4 py-2 rounded font-body text-sm font-medium text-muted hover:text-foreground transition-colors disabled:opacity-50"
           >
             Cancelar
           </button>
@@ -210,7 +210,7 @@ export function LorebookFormModal({ isOpen, onClose, onSubmit, lorebook, isPendi
             type="submit"
             form="lorebook-form"
             disabled={isPending || !formData.name.trim()}
-            className="px-4 py-2 rounded font-body text-sm font-medium bg-bronze text-base transition-all hover:bg-bronze-light active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
+            className="px-4 py-2 rounded font-body text-sm font-medium bg-primary text-ink transition-all hover:bg-primary-hover active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
           >
             {isPending ? 'Guardando...' : 'Guardar'}
           </button>

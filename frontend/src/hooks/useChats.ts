@@ -58,6 +58,10 @@ export const useChatMessages = (chatId: string, limit: number = 50, beforePositi
       return res.data;
     },
     enabled: !!chatId,
+    refetchOnMount: 'always',
+    refetchInterval: query => beforePosition === undefined && query.state.data?.some(
+      message => message.variants?.some(variant => variant.status === 'pending'),
+    ) ? 2000 : false,
   });
 };
 

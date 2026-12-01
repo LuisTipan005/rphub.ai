@@ -40,7 +40,7 @@ function ExpandableTextField({ id, label, hint, compactHeight = 'h-24', ...props
           aria-expanded={expanded}
           title={action}
           onClick={() => setExpanded(previous => !previous)}
-          className="shrink-0 rounded p-1.5 text-muted hover:bg-white/5 hover:text-warm focus-visible:outline-2 focus-visible:outline-bronze"
+          className="shrink-0 rounded p-1.5 text-muted hover:bg-white/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
         >
           <SizeIcon size={15} aria-hidden="true" />
         </button>
@@ -50,7 +50,7 @@ function ExpandableTextField({ id, label, hint, compactHeight = 'h-24', ...props
         {...props}
         id={id}
         aria-describedby={hint ? `${id}-help` : undefined}
-        className={`${expanded ? 'h-80 max-h-[55dvh]' : compactHeight} block w-full resize-none overflow-y-auto rounded border border-white/10 bg-base px-3 py-2 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:outline-none custom-scrollbar`}
+        className={`${expanded ? 'h-80 max-h-[55dvh]' : compactHeight} block w-full resize-none overflow-y-auto rounded border border-white/10 bg-base px-3 py-2 font-body text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none custom-scrollbar`}
       />
     </div>
   );
@@ -163,10 +163,10 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-base/80 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="bg-surface border border-white/10 rounded-xl shadow-2xl w-full max-w-5xl max-h-[90dvh] flex flex-col animate-in zoom-in-95 duration-200">
         <div className="flex items-center justify-between p-6 border-b border-white/5">
-          <h2 className="text-2xl font-display text-warm">
+          <h2 className="text-2xl font-display text-foreground">
             {character ? 'Editar Personaje' : 'Nuevo Personaje'}
           </h2>
-          <button type="button" aria-label="Cerrar formulario" onClick={onClose} className="text-muted hover:text-warm transition-colors">
+          <button type="button" aria-label="Cerrar formulario" onClick={onClose} className="text-muted hover:text-foreground transition-colors">
             <X size={24} />
           </button>
         </div>
@@ -180,15 +180,15 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
                   type="button"
                   aria-label={previewUrl ? 'Cambiar foto del personaje' : 'Subir foto del personaje'}
                   onClick={() => fileInputRef.current?.click()}
-                  className="group relative flex aspect-[3/4] w-full max-w-[18rem] mx-auto items-center justify-center overflow-hidden rounded-lg border border-dashed border-white/20 bg-base hover:border-bronze focus-visible:outline-2 focus-visible:outline-bronze md:max-w-none"
+                  className="group relative flex aspect-[3/4] w-full max-w-[18rem] mx-auto items-center justify-center overflow-hidden rounded-lg border border-dashed border-white/20 bg-base hover:border-primary focus-visible:outline-2 focus-visible:outline-primary md:max-w-none"
                 >
                   {previewUrl ? (
                     <>
                       <img src={previewUrl} alt="Foto del personaje" className="h-full w-full object-cover object-top" />
-                      <span className="absolute inset-x-0 bottom-0 bg-base/80 px-3 py-2 text-sm text-warm">Cambiar foto</span>
+                      <span className="absolute inset-x-0 bottom-0 bg-base/80 px-3 py-2 text-sm text-foreground">Cambiar foto</span>
                     </>
                   ) : (
-                    <span className="flex flex-col items-center gap-2 text-sm text-muted group-hover:text-bronze">
+                    <span className="flex flex-col items-center gap-2 text-sm text-muted group-hover:text-primary">
                       <Camera size={24} aria-hidden="true" />
                       Subir foto
                     </span>
@@ -213,7 +213,7 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
               <div className="min-w-0 space-y-4">
                 {/* Name */}
                 <div className="space-y-2">
-                  <label htmlFor="name" className="block text-xs font-mono tracking-widest uppercase text-muted">Nombre <span className="text-rust">*</span></label>
+                  <label htmlFor="name" className="block text-xs font-mono tracking-widest uppercase text-muted">Nombre <span className="text-danger">*</span></label>
                   <input
                     type="text"
                     id="name"
@@ -221,7 +221,7 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
                     required
                     value={formData.name}
                     onChange={handleChange}
-                    className="w-full bg-base border border-white/10 rounded px-3 py-2 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all"
+                    className="w-full bg-base border border-white/10 rounded px-3 py-2 font-body text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
                     placeholder="Ej. Elminster Aumar"
                   />
                 </div>
@@ -235,7 +235,7 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
                     name="short_description"
                     value={formData.short_description}
                     onChange={handleChange}
-                    className="w-full bg-base border border-white/10 rounded px-3 py-2 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all"
+                    className="w-full bg-base border border-white/10 rounded px-3 py-2 font-body text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
                     placeholder="Un poderoso archimago..."
                   />
                 </div>
@@ -293,8 +293,8 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
                           onClick={() => handleTagToggle(tag.id)}
                           className={`px-3 py-1.5 rounded-full text-xs font-body transition-colors border ${
                             isSelected
-                              ? 'bg-bronze text-base border-bronze'
-                              : 'bg-transparent text-muted border-white/10 hover:border-bronze/50 hover:text-warm'
+                              ? 'bg-primary text-ink border-primary'
+                              : 'bg-transparent text-muted border-white/10 hover:border-primary/50 hover:text-foreground'
                           }`}
                         >
                           {tag.name}
@@ -312,7 +312,7 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
                     name="visibility"
                     value={formData.visibility}
                     onChange={handleChange}
-                    className="w-full bg-base border border-white/10 rounded px-3 py-2 font-body text-sm text-warm focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all appearance-none"
+                    className="w-full bg-base border border-white/10 rounded px-3 py-2 font-body text-sm text-foreground focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all appearance-none"
                   >
                     <option value="private">Privado (Solo tú)</option>
                     <option value="unlisted">Oculto (Solo con enlace)</option>
@@ -331,7 +331,7 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
             </div>
 
             <details className="group rounded-lg border border-white/10 bg-base/40">
-              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium text-warm hover:text-bronze [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium text-foreground hover:text-primary [&::-webkit-details-marker]:hidden">
                 <Eye size={17} aria-hidden="true" />
                 Vista previa del catálogo
                 <ChevronDown size={16} aria-hidden="true" className="ml-auto transition-transform group-open:rotate-180" />
@@ -345,7 +345,7 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
                   )}
                 </div>
                 <div className="min-w-0 space-y-3">
-                  <h3 className="font-display text-xl text-warm break-words">{formData.name.trim() || 'Nombre del personaje'}</h3>
+                  <h3 className="font-display text-xl text-foreground break-words">{formData.name.trim() || 'Nombre del personaje'}</h3>
                   {formData.description.trim() ? (
                     <CharacterCatalogDescription>{formData.description}</CharacterCatalogDescription>
                   ) : (
@@ -354,7 +354,7 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
                 </div>
               </div>
             </details>
-            {saveError && <p role="alert" className="text-sm text-rust">{saveError}</p>}
+            {saveError && <p role="alert" className="text-sm text-danger">{saveError}</p>}
           </form>
         </div>
 
@@ -363,7 +363,7 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
             type="button"
             onClick={onClose}
             disabled={isPending}
-            className="px-6 py-2.5 rounded font-body text-sm font-medium text-muted hover:text-warm transition-colors disabled:opacity-50"
+            className="px-6 py-2.5 rounded font-body text-sm font-medium text-muted hover:text-foreground transition-colors disabled:opacity-50"
           >
             Cancelar
           </button>
@@ -371,7 +371,7 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
             type="submit"
             form="character-form"
             disabled={isPending || !formData.name.trim()}
-            className="px-6 py-2.5 rounded font-body text-sm font-medium bg-bronze text-base transition-all hover:bg-bronze-light active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
+            className="px-6 py-2.5 rounded font-body text-sm font-medium bg-primary text-ink transition-all hover:bg-primary-hover active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
           >
             {isPending ? 'Guardando...' : 'Guardar Personaje'}
           </button>

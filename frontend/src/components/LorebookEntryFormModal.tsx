@@ -60,10 +60,10 @@ export function LorebookEntryFormModal({ isOpen, onClose, onSubmit, entry, isPen
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-base/80 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="bg-surface border border-white/10 rounded-xl shadow-2xl w-full max-w-lg flex flex-col animate-in zoom-in-95 duration-200">
         <div className="flex items-center justify-between p-6 border-b border-white/5">
-          <h2 className="text-xl font-display text-warm">
+          <h2 className="text-xl font-display text-foreground">
             {entry ? 'Editar Entrada' : 'Nueva Entrada'}
           </h2>
-          <button onClick={onClose} className="text-muted hover:text-warm transition-colors">
+          <button onClick={onClose} className="text-muted hover:text-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
@@ -74,7 +74,7 @@ export function LorebookEntryFormModal({ isOpen, onClose, onSubmit, entry, isPen
             {/* Content */}
             <div className="space-y-2">
               <label htmlFor="content" className="block text-xs font-mono tracking-widest uppercase text-muted">
-                Contenido <span className="text-rust">*</span>
+                Contenido <span className="text-danger">*</span>
               </label>
               <textarea
                 id="content"
@@ -83,7 +83,7 @@ export function LorebookEntryFormModal({ isOpen, onClose, onSubmit, entry, isPen
                 value={formData.content}
                 onChange={handleChange}
                 rows={5}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all resize-y"
+                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all resize-y"
                 placeholder="La ciudad de Neotokyo fue fundada en 2045..."
               />
               <p className="text-[10px] text-muted">Este texto será vectorizado e inyectado por IA cuando sea semánticamente relevante.</p>
@@ -101,7 +101,7 @@ export function LorebookEntryFormModal({ isOpen, onClose, onSubmit, entry, isPen
                 name="keywords"
                 value={formData.keywords}
                 onChange={handleChange}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all"
+                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
                 placeholder="rey, corona, trono"
               />
               
@@ -109,7 +109,7 @@ export function LorebookEntryFormModal({ isOpen, onClose, onSubmit, entry, isPen
               {keywordChips.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {keywordChips.map((kw, i) => (
-                    <span key={i} className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono bg-bronze/15 text-bronze border border-bronze/20">
+                    <span key={i} className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono bg-primary/15 text-primary border border-primary/20">
                       {kw}
                     </span>
                   ))}
@@ -119,7 +119,7 @@ export function LorebookEntryFormModal({ isOpen, onClose, onSubmit, entry, isPen
               <div className="flex items-start gap-1.5 bg-white/3 rounded p-2.5 border border-white/5">
                 <Info size={11} className="text-muted mt-0.5 shrink-0" />
                 <p className="text-[10px] text-muted leading-relaxed">
-                  Si el mensaje del usuario contiene alguna de estas palabras, esta entrada <strong className="text-warm/70">siempre</strong> se inyectará, sin importar la búsqueda semántica. Útil para reglas críticas. Separa con comas.
+                  Si el mensaje del usuario contiene alguna de estas palabras, esta entrada <strong className="text-foreground/70">siempre</strong> se inyectará, sin importar la búsqueda semántica. Útil para reglas críticas. Separa con comas.
                 </p>
               </div>
             </div>
@@ -136,9 +136,9 @@ export function LorebookEntryFormModal({ isOpen, onClose, onSubmit, entry, isPen
                   onChange={handleChange}
                   min="0"
                   max="100"
-                  className="flex-1 accent-bronze"
+                  className="flex-1 accent-primary"
                 />
-                <span className="w-10 text-center font-mono text-sm text-bronze font-bold">{formData.priority}</span>
+                <span className="w-10 text-center font-mono text-sm text-primary font-bold">{formData.priority}</span>
               </div>
               <p className="text-[10px] text-muted">Mayor prioridad → se inyecta antes si hay poco espacio en el contexto (0–100).</p>
             </div>
@@ -150,7 +150,7 @@ export function LorebookEntryFormModal({ isOpen, onClose, onSubmit, entry, isPen
             type="button"
             onClick={onClose}
             disabled={isPending}
-            className="px-4 py-2 rounded font-body text-sm font-medium text-muted hover:text-warm transition-colors disabled:opacity-50"
+            className="px-4 py-2 rounded font-body text-sm font-medium text-muted hover:text-foreground transition-colors disabled:opacity-50"
           >
             Cancelar
           </button>
@@ -158,7 +158,7 @@ export function LorebookEntryFormModal({ isOpen, onClose, onSubmit, entry, isPen
             type="submit"
             form="entry-form"
             disabled={isPending || !formData.content.trim()}
-            className="px-4 py-2 rounded font-body text-sm font-medium bg-bronze text-base transition-all hover:bg-bronze-light active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
+            className="px-4 py-2 rounded font-body text-sm font-medium bg-primary text-ink transition-all hover:bg-primary-hover active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
           >
             {isPending ? 'Guardando...' : 'Guardar'}
           </button>

@@ -63,10 +63,10 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-base/80 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="bg-surface border border-white/10 rounded-xl shadow-2xl w-full max-w-lg flex flex-col animate-in zoom-in-95 duration-200">
         <div className="flex items-center justify-between p-6 border-b border-white/5">
-          <h2 className="text-xl font-display text-warm">
+          <h2 className="text-xl font-display text-foreground">
             {persona ? 'Editar Persona' : 'Nueva Persona'}
           </h2>
-          <button onClick={onClose} className="text-muted hover:text-warm transition-colors">
+          <button onClick={onClose} className="text-muted hover:text-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
@@ -81,13 +81,13 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
             
             <div className="flex flex-col items-center justify-center space-y-3">
               <div 
-                className="w-24 h-24 rounded-full bg-surface2 border-2 border-dashed border-white/10 flex items-center justify-center cursor-pointer hover:border-bronze/50 transition-colors relative overflow-hidden group"
+                className="w-24 h-24 rounded-full bg-tile border-2 border-dashed border-white/10 flex items-center justify-center cursor-pointer hover:border-primary/50 transition-colors relative overflow-hidden group"
                 onClick={() => fileInputRef.current?.click()}
               >
                 {avatarPreview ? (
                   <img src={avatarPreview} alt="Preview" className="w-full h-full object-cover" />
                 ) : (
-                  <Camera className="text-muted/50 group-hover:text-bronze/70 transition-colors" size={28} />
+                  <Camera className="text-muted/50 group-hover:text-primary/70 transition-colors" size={28} />
                 )}
                 <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
                   <Camera className="text-white" size={24} />
@@ -104,7 +104,7 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="name" className="block text-xs font-mono tracking-widest uppercase text-muted">Nombre de tu Persona <span className="text-rust">*</span></label>
+              <label htmlFor="name" className="block text-xs font-mono tracking-widest uppercase text-muted">Nombre de tu Persona <span className="text-danger">*</span></label>
               <input
                 type="text"
                 id="name"
@@ -112,7 +112,7 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
                 required
                 value={formData.name}
                 onChange={handleChange}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all"
+                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
                 placeholder="Ej. Comandante Shepard"
               />
             </div>
@@ -125,7 +125,7 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
                 value={formData.description}
                 onChange={handleChange}
                 rows={3}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all resize-none"
+                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all resize-none"
                 placeholder="Eres un veterano de la Guerra del Primer Contacto..."
               />
             </div>
@@ -137,9 +137,9 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
                 name="is_default"
                 checked={formData.is_default}
                 onChange={(e) => setFormData(prev => ({ ...prev, is_default: e.target.checked }))}
-                className="w-4 h-4 rounded border-white/10 bg-base text-bronze focus:ring-bronze accent-bronze"
+                className="w-4 h-4 rounded border-white/10 bg-base text-primary focus:ring-primary accent-primary"
               />
-              <label htmlFor="is_default" className="text-sm font-body text-warm cursor-pointer select-none">
+              <label htmlFor="is_default" className="text-sm font-body text-foreground cursor-pointer select-none">
                 Usar como Persona por defecto
               </label>
             </div>
@@ -151,7 +151,7 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
             type="button"
             onClick={onClose}
             disabled={isPending}
-            className="px-4 py-2 rounded font-body text-sm font-medium text-muted hover:text-warm transition-colors disabled:opacity-50"
+            className="px-4 py-2 rounded font-body text-sm font-medium text-muted hover:text-foreground transition-colors disabled:opacity-50"
           >
             Cancelar
           </button>
@@ -159,7 +159,7 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
             type="button"
             onClick={() => onSubmit(formData, selectedFile)}
             disabled={isPending || !formData.name.trim()}
-            className="px-4 py-2 rounded font-body text-sm font-medium bg-bronze text-base transition-all hover:bg-bronze-light active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
+            className="px-4 py-2 rounded font-body text-sm font-medium bg-primary text-ink transition-all hover:bg-primary-hover active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
           >
             {isPending ? 'Guardando...' : 'Guardar'}
           </button>

@@ -53,7 +53,7 @@ function CommentBox({ character, persona, hasChat, text, setText, onSubmit, isPe
   // Sin persona tampoco hay chat (la primera persona se crea al empezar el primer chat)
   if (!persona || !hasChat) {
     return (
-      <p className="mt-3 text-xs text-zinc-500">
+      <p className="mt-3 text-xs text-muted">
         Para comentar necesitas haber chateado con {character.name}. Empieza un chat desde su ficha en Explorar.
       </p>
     );
@@ -62,10 +62,10 @@ function CommentBox({ character, persona, hasChat, text, setText, onSubmit, isPe
   return (
     <div className="mt-3">
       <div className="flex items-center gap-2">
-        <div className="w-7 h-7 rounded-full bg-zinc-800 overflow-hidden shrink-0">
+        <div className="w-7 h-7 rounded-full bg-tile overflow-hidden shrink-0">
           {persona.avatar_url ? <img src={getImageUrl(persona.avatar_url)!} className="w-full h-full object-cover" alt="" /> : null}
         </div>
-        <div className={`flex-1 flex items-center px-3 py-1 ${network === "twitter" ? "bg-zinc-900 rounded-full" : "border-b border-zinc-800"}`}>
+        <div className={`flex-1 flex items-center px-3 py-1 ${network === "twitter" ? "bg-panel rounded-full" : "border-b border-edge"}`}>
           <label htmlFor={inputId} className="sr-only">Comentario como {persona.name}</label>
           <input
             id={inputId}
@@ -74,20 +74,20 @@ function CommentBox({ character, persona, hasChat, text, setText, onSubmit, isPe
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && onSubmit()}
             placeholder={`Comentar como ${persona.name}…`}
-            className="flex-1 bg-transparent text-sm text-white placeholder-zinc-500 outline-none py-1"
+            className="flex-1 bg-transparent text-sm text-white placeholder-muted outline-none py-1"
           />
           <button
             type="button"
             onClick={onSubmit}
             disabled={!text.trim() || isPending}
             aria-label="Publicar comentario"
-            className="text-bronze-light disabled:opacity-50"
+            className="text-primary-hover disabled:opacity-50"
           >
             {isPending ? <Loader size={14} className="animate-spin" /> : <Send size={14} />}
           </button>
         </div>
       </div>
-      {error && <p role="alert" className="mt-2 text-xs text-red-400">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
     </div>
   );
 }
@@ -110,27 +110,27 @@ function TwitterSkin({ post, character, onLike, showInput, setShowInput, comment
   return (
     <article className="p-4 border-b border-white/10 bg-black text-white">
       <div className="flex gap-3">
-        <div className="w-10 h-10 rounded-full overflow-hidden bg-zinc-800 shrink-0">
-          {avatarUrl ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-zinc-500">{character.name.charAt(0)}</div>}
+        <div className="w-10 h-10 rounded-full overflow-hidden bg-tile shrink-0">
+          {avatarUrl ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-muted">{character.name.charAt(0)}</div>}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 truncate">
             <span className="font-bold text-sm truncate">{character.name}</span>
-            <span className="text-zinc-500 text-sm truncate">{handle}</span>
-            <span className="text-zinc-500 text-sm">·</span>
-            <span className="text-zinc-500 text-sm whitespace-nowrap">{timeAgo(post.created_at)}</span>
+            <span className="text-muted text-sm truncate">{handle}</span>
+            <span className="text-muted text-sm">·</span>
+            <span className="text-muted text-sm whitespace-nowrap">{timeAgo(post.created_at)}</span>
           </div>
 
           <p className="mt-1 text-[15px] leading-snug whitespace-pre-wrap">{post.content}</p>
 
-          <div className="flex items-center gap-8 mt-3 text-zinc-500">
+          <div className="flex items-center gap-8 mt-3 text-muted">
             <button
               type="button"
               onClick={() => setShowInput(!showInput)}
               aria-expanded={showInput}
-              className="flex items-center gap-2 hover:text-blue-400 transition-colors group"
+              className="flex items-center gap-2 hover:text-primary transition-colors group"
             >
-              <span className="p-1.5 rounded-full group-hover:bg-blue-400/10"><MessageCircle size={16} /></span>
+              <span className="p-1.5 rounded-full group-hover:bg-primary/10"><MessageCircle size={16} /></span>
               <span className="text-xs">{post.comment_count > 0 ? post.comment_count : ""}</span>
               <span className="sr-only">Comentar</span>
             </button>
@@ -138,9 +138,9 @@ function TwitterSkin({ post, character, onLike, showInput, setShowInput, comment
               type="button"
               onClick={() => onLike(post.user_has_liked)}
               aria-pressed={post.user_has_liked}
-              className={`flex items-center gap-2 transition-colors group ${post.user_has_liked ? "text-pink-500" : "hover:text-pink-500"}`}
+              className={`flex items-center gap-2 transition-colors group ${post.user_has_liked ? "text-primary-hover" : "hover:text-primary-hover"}`}
             >
-              <span className="p-1.5 rounded-full group-hover:bg-pink-500/10">
+              <span className="p-1.5 rounded-full group-hover:bg-primary-hover/10">
                 <Heart size={16} className={post.user_has_liked ? "fill-current" : ""} />
               </span>
               <span className="text-xs">{post.like_count > 0 ? post.like_count : ""}</span>
@@ -159,21 +159,21 @@ function InstagramSkin({ post, character, onLike, showInput, setShowInput, comme
   const avatarUrl = getImageUrl(character.avatar_url);
 
   return (
-    <article className="bg-black text-white pb-4 border-b border-zinc-900">
+    <article className="bg-black text-white pb-4 border-b border-edge">
       <div className="flex items-center gap-2 p-3">
-        <div className="w-8 h-8 rounded-full p-[2px] bg-gradient-to-tr from-yellow-400 to-fuchsia-600">
-          <div className="w-full h-full rounded-full border-2 border-black overflow-hidden bg-zinc-800">
+        <div className="w-8 h-8 rounded-full p-[2px] bg-gradient-to-tr from-primary to-primary-hover">
+          <div className="w-full h-full rounded-full border-2 border-black overflow-hidden bg-tile">
             {avatarUrl ? <img src={avatarUrl} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-xs">{character.name.charAt(0)}</div>}
           </div>
         </div>
         <span className="font-semibold text-sm">{character.name}</span>
       </div>
 
-      <div className="w-full aspect-square bg-zinc-900">
+      <div className="w-full aspect-square bg-panel">
         {avatarUrl ? (
           <img src={avatarUrl} alt={character.name} className="w-full h-full object-cover opacity-80" />
         ) : (
-          <div className="w-full h-full bg-gradient-to-br from-zinc-800 to-zinc-950 flex items-center justify-center font-display text-4xl text-zinc-700">
+          <div className="w-full h-full bg-gradient-to-br from-tile to-base flex items-center justify-center font-display text-4xl text-muted">
             {character.name}
           </div>
         )}
@@ -186,7 +186,7 @@ function InstagramSkin({ post, character, onLike, showInput, setShowInput, comme
             onClick={() => onLike(post.user_has_liked)}
             aria-pressed={post.user_has_liked}
             aria-label="Me gusta"
-            className={post.user_has_liked ? "text-red-500" : "text-white"}
+            className={post.user_has_liked ? "text-primary" : "text-white"}
           >
             <Heart size={24} className={post.user_has_liked ? "fill-current" : ""} />
           </button>
@@ -204,7 +204,7 @@ function InstagramSkin({ post, character, onLike, showInput, setShowInput, comme
           <span className="whitespace-pre-wrap">{post.content}</span>
         </div>
 
-        <div className="text-zinc-500 text-xs mt-1 uppercase tracking-wide">{timeAgo(post.created_at)}</div>
+        <div className="text-muted text-xs mt-1 uppercase tracking-wide">{timeAgo(post.created_at)}</div>
 
         {showInput && <CommentBox {...comment} character={character} network="instagram" />}
       </div>
@@ -281,8 +281,8 @@ export default function Feed() {
       <div className="mx-auto w-full max-w-xl">
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="flex items-center gap-3 font-display text-3xl text-warm">
-              <Rss className="text-bronze" size={26} aria-hidden="true" />
+            <h1 className="flex items-center gap-3 font-display text-3xl text-foreground">
+              <Rss className="text-primary" size={26} aria-hidden="true" />
               Feed
             </h1>
             <p className="mt-2 font-body text-sm text-muted">
@@ -299,7 +299,7 @@ export default function Feed() {
                 aria-checked={network === value}
                 onClick={() => setNetwork(value)}
                 className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
-                  network === value ? "bg-bronze text-base" : "text-muted hover:text-warm"
+                  network === value ? "bg-primary text-ink" : "text-muted hover:text-foreground"
                 }`}
               >
                 <Icon size={14} aria-hidden="true" />
@@ -312,10 +312,10 @@ export default function Feed() {
         <div className="overflow-hidden rounded-xl border border-white/10 bg-black">
           {charsLoading ? (
             <div className="flex justify-center py-20">
-              <Loader size={24} className="animate-spin text-zinc-500" aria-label="Cargando" />
+              <Loader size={24} className="animate-spin text-muted" aria-label="Cargando" />
             </div>
           ) : publicChars.length === 0 && !hasMore ? (
-            <p className="py-24 text-center text-sm text-zinc-500">Todavía no hay publicaciones.</p>
+            <p className="py-24 text-center text-sm text-muted">Todavía no hay publicaciones.</p>
           ) : (
             publicChars.map((char) => (
               <CharacterFeedSection key={char.id} character={char} network={network} persona={persona} />

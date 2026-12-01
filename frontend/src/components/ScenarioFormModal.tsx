@@ -49,10 +49,10 @@ export function ScenarioFormModal({ isOpen, onClose, onSubmit, scenario, isPendi
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-base/80 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="bg-surface border border-white/10 rounded-xl shadow-2xl w-full max-w-lg flex flex-col animate-in zoom-in-95 duration-200 max-h-[90vh]">
         <div className="flex items-center justify-between p-6 border-b border-white/5">
-          <h2 className="text-xl font-display text-warm">
+          <h2 className="text-xl font-display text-foreground">
             {scenario ? 'Editar Misión/Escenario' : 'Nueva Misión/Escenario'}
           </h2>
-          <button onClick={onClose} className="text-muted hover:text-warm transition-colors">
+          <button onClick={onClose} className="text-muted hover:text-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
@@ -60,7 +60,7 @@ export function ScenarioFormModal({ isOpen, onClose, onSubmit, scenario, isPendi
         <div className="p-6 overflow-y-auto custom-scrollbar">
           <form id="scenario-form" onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
-              <label htmlFor="name" className="block text-xs font-mono tracking-widest uppercase text-muted">Nombre de la Misión <span className="text-rust">*</span></label>
+              <label htmlFor="name" className="block text-xs font-mono tracking-widest uppercase text-muted">Nombre de la Misión <span className="text-danger">*</span></label>
               <input
                 type="text"
                 id="name"
@@ -68,13 +68,13 @@ export function ScenarioFormModal({ isOpen, onClose, onSubmit, scenario, isPendi
                 required
                 value={formData.name}
                 onChange={handleChange}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all"
+                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
                 placeholder="Ej. Robo al banco central"
               />
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="objective" className="block text-xs font-mono tracking-widest uppercase text-muted">Objetivo Principal <span className="text-rust">*</span></label>
+              <label htmlFor="objective" className="block text-xs font-mono tracking-widest uppercase text-muted">Objetivo Principal <span className="text-danger">*</span></label>
               <textarea
                 id="objective"
                 name="objective"
@@ -82,13 +82,13 @@ export function ScenarioFormModal({ isOpen, onClose, onSubmit, scenario, isPendi
                 value={formData.objective}
                 onChange={handleChange}
                 rows={2}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all resize-none"
+                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all resize-none"
                 placeholder="Lo que debe lograr el jugador..."
               />
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="opening_scenario" className="block text-xs font-mono tracking-widest uppercase text-muted">Escenario de Apertura <span className="text-rust">*</span></label>
+              <label htmlFor="opening_scenario" className="block text-xs font-mono tracking-widest uppercase text-muted">Escenario de Apertura <span className="text-danger">*</span></label>
               <textarea
                 id="opening_scenario"
                 name="opening_scenario"
@@ -96,7 +96,7 @@ export function ScenarioFormModal({ isOpen, onClose, onSubmit, scenario, isPendi
                 value={formData.opening_scenario}
                 onChange={handleChange}
                 rows={4}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all resize-none"
+                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all resize-none"
                 placeholder="El entorno y contexto inicial con el que empieza el chat..."
               />
             </div>
@@ -108,7 +108,7 @@ export function ScenarioFormModal({ isOpen, onClose, onSubmit, scenario, isPendi
                 name="visibility"
                 value={formData.visibility}
                 onChange={handleChange}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all"
+                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-foreground focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
               >
                 <option value="private">Privado (Solo tú)</option>
                 <option value="unlisted">Oculto (Con enlace)</option>
@@ -123,7 +123,7 @@ export function ScenarioFormModal({ isOpen, onClose, onSubmit, scenario, isPendi
             type="button"
             onClick={onClose}
             disabled={isPending}
-            className="px-4 py-2 rounded font-body text-sm font-medium text-muted hover:text-warm transition-colors disabled:opacity-50"
+            className="px-4 py-2 rounded font-body text-sm font-medium text-muted hover:text-foreground transition-colors disabled:opacity-50"
           >
             Cancelar
           </button>
@@ -131,7 +131,7 @@ export function ScenarioFormModal({ isOpen, onClose, onSubmit, scenario, isPendi
             type="submit"
             form="scenario-form"
             disabled={isPending || !formData.name.trim() || !formData.objective.trim() || !formData.opening_scenario.trim()}
-            className="px-4 py-2 rounded font-body text-sm font-medium bg-bronze text-base transition-all hover:bg-bronze-light active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
+            className="px-4 py-2 rounded font-body text-sm font-medium bg-primary text-ink transition-all hover:bg-primary-hover active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
           >
             {isPending ? 'Guardando...' : (scenario ? 'Guardar Cambios' : 'Crear Misión')}
           </button>

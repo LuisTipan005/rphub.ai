@@ -4,12 +4,12 @@ import type { Components } from 'react-markdown';
 // `node` se extrae para que react-markdown no lo pase como atributo al DOM.
 export const markdownComponents: Components = {
   p: ({ node: _node, ...props }) => <p className="mb-3 last:mb-0" {...props} />,
-  em: ({ node: _node, ...props }) => <em className="text-bronze/90 italic" {...props} />,
-  strong: ({ node: _node, ...props }) => <strong className="font-bold text-bronze-light" {...props} />,
+  em: ({ node: _node, ...props }) => <em className="italic" {...props} />,
+  strong: ({ node: _node, ...props }) => <strong className="font-bold" {...props} />,
   ul: ({ node: _node, ...props }) => <ul className="list-disc pl-5 mb-3" {...props} />,
   ol: ({ node: _node, ...props }) => <ol className="list-decimal pl-5 mb-3" {...props} />,
   li: ({ node: _node, ...props }) => <li className="mb-1" {...props} />,
-  a: ({ node: _node, ...props }) => <a className="text-bronze underline hover:text-bronze-light" {...props} />,
+  a: ({ node: _node, ...props }) => <a className="underline underline-offset-2 hover:decoration-2" {...props} />,
   // react-markdown v10 ya no pasa `inline`: el bloque se estiliza en <pre> y el
   // código en línea en <code>. Dentro de un <pre> se anula el fondo y el padding del <code>.
   pre: ({ node: _node, ...props }) => (

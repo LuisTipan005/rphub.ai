@@ -62,23 +62,23 @@ function CommentThread({
     <div className="space-y-1.5">
       {/* User comment */}
       <div className="flex gap-2 items-start group">
-        <div className="w-6 h-6 rounded-full bg-[#8B6F47]/20 border border-[#8B6F47]/30 shrink-0 overflow-hidden flex items-center justify-center">
+        <div className="w-6 h-6 rounded-full bg-primary/20 border border-primary/30 shrink-0 overflow-hidden flex items-center justify-center">
           {userAvatarUrl ? (
             <img src={userAvatarUrl} alt="" className="w-full h-full object-cover" />
           ) : (
-            <span className="text-[9px] text-[#A6875C] font-display">
+            <span className="text-[9px] text-primary-hover font-display">
               {(userComment.persona_name || "?").charAt(0)}
             </span>
           )}
         </div>
-        <div className="flex-1 bg-[#1C1815]/80 rounded-[3px] px-3 py-1.5 text-xs font-body">
-          <span className="text-[#A6875C] font-medium mr-1">{userComment.persona_name || "Anon"}:</span>
-          <span className="text-[#E8E1D3]/80">{userComment.content}</span>
+        <div className="flex-1 bg-surface/80 rounded-[3px] px-3 py-1.5 text-xs font-body">
+          <span className="text-primary-hover font-medium mr-1">{userComment.persona_name || "Anon"}:</span>
+          <span className="text-foreground/80">{userComment.content}</span>
         </div>
         {canDelete && (
           <button
             onClick={() => onDelete(userComment.id)}
-            className="opacity-0 group-hover:opacity-100 p-1 text-[#A89F8C] hover:text-red-400 transition-all"
+            className="opacity-0 group-hover:opacity-100 p-1 text-muted hover:text-danger transition-all"
           >
             <Trash2 size={11} />
           </button>
@@ -88,18 +88,18 @@ function CommentThread({
       {/* Bot reply (indented) */}
       {botComment && (
         <div className="flex gap-2 items-start ml-4">
-          <div className="w-6 h-6 rounded-full overflow-hidden bg-[#1C1815] border border-white/10 shrink-0">
+          <div className="w-6 h-6 rounded-full overflow-hidden bg-surface border border-white/10 shrink-0">
             {charAvatarUrl ? (
               <img src={charAvatarUrl} alt={character.name} className="w-full h-full object-cover" />
             ) : (
-              <span className="text-[9px] text-[#A89F8C]/40 flex items-center justify-center h-full font-display">
+              <span className="text-[9px] text-muted/40 flex items-center justify-center h-full font-display">
                 {character.name.charAt(0)}
               </span>
             )}
           </div>
-          <div className="flex-1 bg-[#252019]/80 border border-white/5 rounded-[3px] px-3 py-1.5 text-xs font-body">
-            <span className="text-[#8B6F47] font-medium mr-1">{character.name}:</span>
-            <span className="text-[#E8E1D3]/90">{botComment.content}</span>
+          <div className="flex-1 bg-tile/80 border border-white/5 rounded-[3px] px-3 py-1.5 text-xs font-body">
+            <span className="text-primary font-medium mr-1">{character.name}:</span>
+            <span className="text-foreground/90">{botComment.content}</span>
           </div>
         </div>
       )}
@@ -182,7 +182,7 @@ function PostCard({
         <div className="pt-2 space-y-2 mt-1 px-1">
           {commentsLoading ? (
             <div className="flex justify-center py-2">
-              <Loader size={12} className="animate-spin text-zinc-500" />
+              <Loader size={12} className="animate-spin text-muted" />
             </div>
           ) : threads.length > 0 ? (
             threads.map((t) => (
@@ -203,12 +203,12 @@ function PostCard({
       {/* Inline comment input */}
       {showInput && activePersona && (
         <div className="mt-2 flex items-center gap-2 px-1">
-          <div className="w-5 h-5 rounded-full bg-zinc-800 overflow-hidden shrink-0">
-             {activePersona.avatar_url ? <img src={getImageUrl(activePersona.avatar_url)!} className="w-full h-full object-cover" alt="" /> : <span className="text-[9px] text-zinc-500 flex justify-center items-center h-full font-display">{activePersona.name.charAt(0)}</span>}
+          <div className="w-5 h-5 rounded-full bg-tile overflow-hidden shrink-0">
+             {activePersona.avatar_url ? <img src={getImageUrl(activePersona.avatar_url)!} className="w-full h-full object-cover" alt="" /> : <span className="text-[9px] text-muted flex justify-center items-center h-full font-display">{activePersona.name.charAt(0)}</span>}
           </div>
-          <div className="flex-1 bg-zinc-900 border border-zinc-800 rounded-full flex items-center px-2 py-0.5">
-             <input autoFocus value={commentText} onChange={e => setCommentText(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleComment()} placeholder="Escribe un comentario..." className="flex-1 bg-transparent text-[11px] text-white placeholder-zinc-500 outline-none py-1" />
-             <button onClick={handleComment} disabled={!commentText.trim() || addComment.isPending} className="text-blue-400 disabled:opacity-50 pl-1">
+          <div className="flex-1 bg-panel border border-edge rounded-full flex items-center px-2 py-0.5">
+             <input autoFocus value={commentText} onChange={e => setCommentText(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleComment()} placeholder="Escribe un comentario..." className="flex-1 bg-transparent text-[11px] text-white placeholder-muted outline-none py-1" />
+             <button onClick={handleComment} disabled={!commentText.trim() || addComment.isPending} className="text-primary disabled:opacity-50 pl-1">
                 {addComment.isPending ? <Loader size={11} className="animate-spin" /> : <Send size={11} />}
              </button>
           </div>
@@ -221,31 +221,31 @@ function PostCard({
     return (
       <div className="p-3 border-b border-white/10 bg-black text-white hover:bg-white/[0.02] transition-colors relative group">
         {isOwner && (
-          <button onClick={() => onDeletePost(post.id)} className="absolute top-3 right-3 text-zinc-600 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 size={12} /></button>
+          <button onClick={() => onDeletePost(post.id)} className="absolute top-3 right-3 text-muted hover:text-danger opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 size={12} /></button>
         )}
         <div className="flex gap-2.5">
-          <div className="w-9 h-9 rounded-full overflow-hidden bg-zinc-800 shrink-0 border border-zinc-700/50">
-            {charAvatarUrl ? <img src={charAvatarUrl} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-zinc-500 text-xs font-display">{character.name.charAt(0)}</div>}
+          <div className="w-9 h-9 rounded-full overflow-hidden bg-tile shrink-0 border border-raised/50">
+            {charAvatarUrl ? <img src={charAvatarUrl} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-muted text-xs font-display">{character.name.charAt(0)}</div>}
           </div>
           <div className="flex-1 min-w-0 pr-4">
             <div className="flex items-center gap-1.5 truncate">
               <span className="font-bold text-xs truncate">{character.name}</span>
-              <span className="text-zinc-500 text-xs truncate">{handleStr}</span>
-              <span className="text-zinc-500 text-xs">·</span>
-              <span className="text-zinc-500 text-[10px] whitespace-nowrap">{timeAgo(post.created_at)}</span>
+              <span className="text-muted text-xs truncate">{handleStr}</span>
+              <span className="text-muted text-xs">·</span>
+              <span className="text-muted text-[10px] whitespace-nowrap">{timeAgo(post.created_at)}</span>
             </div>
-            <p className="mt-1 text-xs leading-relaxed whitespace-pre-wrap text-zinc-100">{post.content}</p>
+            <p className="mt-1 text-xs leading-relaxed whitespace-pre-wrap text-foreground">{post.content}</p>
 
-            <div className="flex items-center justify-between mt-2.5 text-zinc-500 max-w-[200px] pr-2">
-              <button onClick={() => { setShowComments(!showComments); setShowInput(true); }} className="flex items-center gap-1.5 hover:text-blue-400 group/btn">
-                <div className="p-1.5 rounded-full group-hover/btn:bg-blue-400/10 transition-colors"><MessageCircle size={14} /></div>
+            <div className="flex items-center justify-between mt-2.5 text-muted max-w-[200px] pr-2">
+              <button onClick={() => { setShowComments(!showComments); setShowInput(true); }} className="flex items-center gap-1.5 hover:text-primary group/btn">
+                <div className="p-1.5 rounded-full group-hover/btn:bg-primary/10 transition-colors"><MessageCircle size={14} /></div>
                 <span className="text-[10px]">{post.comment_count > 0 ? post.comment_count : ''}</span>
               </button>
-              <button className="flex items-center gap-1.5 hover:text-green-400 group/btn">
-                <div className="p-1.5 rounded-full group-hover/btn:bg-green-400/10 transition-colors"><Hash size={14} /></div>
+              <button className="flex items-center gap-1.5 hover:text-success group/btn">
+                <div className="p-1.5 rounded-full group-hover/btn:bg-success/10 transition-colors"><Hash size={14} /></div>
               </button>
-              <button onClick={handleLike} disabled={toggleLike.isPending} className={`flex items-center gap-1.5 group/btn transition-colors ${post.user_has_liked ? 'text-pink-500' : 'hover:text-pink-500'}`}>
-                <div className="p-1.5 rounded-full group-hover/btn:bg-pink-500/10 transition-colors">
+              <button onClick={handleLike} disabled={toggleLike.isPending} className={`flex items-center gap-1.5 group/btn transition-colors ${post.user_has_liked ? 'text-primary-hover' : 'hover:text-primary-hover'}`}>
+                <div className="p-1.5 rounded-full group-hover/btn:bg-primary-hover/10 transition-colors">
                   <Heart size={14} className={post.user_has_liked ? 'fill-current' : ''} />
                 </div>
                 <span className="text-[10px]">{post.like_count > 0 ? post.like_count : ''}</span>
@@ -260,27 +260,27 @@ function PostCard({
 
   // Instagram Skin
   return (
-    <div className="bg-black text-white pb-3 border-b border-zinc-900 relative">
+    <div className="bg-black text-white pb-3 border-b border-edge relative">
       <div className="flex items-center justify-between p-3">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-full p-[2px] bg-gradient-to-tr from-yellow-400 to-fuchsia-600">
-            <div className="w-full h-full rounded-full border-[1.5px] border-black overflow-hidden bg-zinc-800">
+          <div className="w-8 h-8 rounded-full p-[2px] bg-gradient-to-tr from-primary to-primary-hover">
+            <div className="w-full h-full rounded-full border-[1.5px] border-black overflow-hidden bg-tile">
               {charAvatarUrl ? <img src={charAvatarUrl} alt="" className="w-full h-full object-cover" /> : <div className="w-full h-full flex items-center justify-center text-[9px] font-display">{character.name.charAt(0)}</div>}
             </div>
           </div>
           <span className="font-semibold text-xs">{character.name}</span>
         </div>
         <div className="flex items-center gap-2">
-          {isOwner && <button onClick={() => onDeletePost(post.id)} className="text-zinc-600 hover:text-red-500 transition-colors"><Trash2 size={12} /></button>}
-          <MoreHorizontal size={16} className="text-zinc-500" />
+          {isOwner && <button onClick={() => onDeletePost(post.id)} className="text-muted hover:text-danger transition-colors"><Trash2 size={12} /></button>}
+          <MoreHorizontal size={16} className="text-muted" />
         </div>
       </div>
 
-      <div className="w-full aspect-square bg-zinc-900 relative">
+      <div className="w-full aspect-square bg-panel relative">
         {charAvatarUrl ? (
           <img src={charAvatarUrl} alt="" className="w-full h-full object-cover opacity-90" />
         ) : (
-          <div className="w-full h-full bg-gradient-to-br from-zinc-800 to-zinc-950 flex items-center justify-center font-display text-2xl text-zinc-700">
+          <div className="w-full h-full bg-gradient-to-br from-tile to-base flex items-center justify-center font-display text-2xl text-muted">
             {character.name}
           </div>
         )}
@@ -289,7 +289,7 @@ function PostCard({
       <div className="px-3 pt-2.5 pb-1">
         <div className="flex items-center justify-between mb-1.5">
           <div className="flex items-center gap-3">
-            <button onClick={handleLike} disabled={toggleLike.isPending} className={`transition-transform active:scale-90 ${post.user_has_liked ? 'text-red-500' : 'text-white'}`}>
+            <button onClick={handleLike} disabled={toggleLike.isPending} className={`transition-transform active:scale-90 ${post.user_has_liked ? 'text-primary' : 'text-white'}`}>
               <Heart size={20} className={post.user_has_liked ? 'fill-current' : ''} />
             </button>
             <button onClick={() => { setShowComments(!showComments); setShowInput(true); }} className="transition-transform active:scale-90">
@@ -304,10 +304,10 @@ function PostCard({
         
         <div className="text-xs leading-snug">
           <span className="font-semibold mr-1.5">{character.name}</span>
-          <span className="whitespace-pre-wrap text-zinc-200">{post.content}</span>
+          <span className="whitespace-pre-wrap text-foreground">{post.content}</span>
         </div>
         
-        <div className="text-zinc-500 text-[9px] mt-1.5 uppercase tracking-wider">
+        <div className="text-muted text-[9px] mt-1.5 uppercase tracking-wider">
           {timeAgo(post.created_at)}
         </div>
         {renderComments()}
@@ -353,26 +353,26 @@ export function CharacterDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#12100E]/70 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-base/70 backdrop-blur-sm animate-in fade-in duration-200"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="w-full max-w-5xl h-[85vh] bg-[#1C1815] border border-white/10 rounded-card shadow-2xl overflow-hidden flex flex-col md:flex-row relative animate-in zoom-in-95 duration-200">
+      <div className="w-full max-w-5xl h-[85vh] bg-surface border border-white/10 rounded-card shadow-2xl overflow-hidden flex flex-col md:flex-row relative animate-in zoom-in-95 duration-200">
 
         {/* Close */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 z-10 p-1.5 bg-[#12100E]/60 backdrop-blur-md border border-white/10 rounded-[3px] text-[#A89F8C] hover:text-[#E8E1D3] hover:bg-[#252019] transition-colors"
+          className="absolute top-4 right-4 z-10 p-1.5 bg-base/60 backdrop-blur-md border border-white/10 rounded-[3px] text-muted hover:text-foreground hover:bg-tile transition-colors"
         >
           <X size={16} />
         </button>
 
         {/* ── LEFT: Social Feed (Smartphone Mockup) ── */}
-        <div className="flex flex-col flex-1 min-h-0 md:border-r border-white/5 items-center justify-center bg-[#12100E] p-4 relative">
-            <div className="relative w-full max-w-[320px] h-[95%] bg-black rounded-[2.5rem] border-[6px] border-slate-800 overflow-hidden shadow-2xl shadow-black flex flex-col">
+        <div className="flex flex-col flex-1 min-h-0 md:border-r border-white/5 items-center justify-center bg-base p-4 relative">
+            <div className="relative w-full max-w-[320px] h-[95%] bg-black rounded-[2.5rem] border-[6px] border-edge overflow-hidden shadow-2xl shadow-black flex flex-col">
               
               {/* Notch Area */}
               <div className="absolute top-0 inset-x-0 h-5 bg-transparent z-50 flex justify-center pointer-events-none">
-                <div className="w-24 h-5 bg-slate-800 rounded-b-xl"></div>
+                <div className="w-24 h-5 bg-tile rounded-b-xl"></div>
               </div>
 
               {/* Status Bar */}
@@ -386,7 +386,7 @@ export function CharacterDetailModal({
               </div>
 
               {/* App Header */}
-              <div className={`pt-9 pb-2 px-3 flex items-center justify-center border-b ${network === 'twitter' ? 'border-zinc-800' : 'border-zinc-900'} z-30 bg-black/90 backdrop-blur-md sticky top-0`}>
+              <div className={`pt-9 pb-2 px-3 flex items-center justify-center border-b ${network === 'twitter' ? 'border-edge' : 'border-edge'} z-30 bg-black/90 backdrop-blur-md sticky top-0`}>
                 {network === 'twitter' ? (
                   <Hash size={20} className="text-white fill-current" />
                 ) : (
@@ -398,10 +398,10 @@ export function CharacterDetailModal({
               <div className="flex-1 overflow-y-auto scrollbar-hide pb-16 relative bg-black custom-scrollbar-hide">
                 {postsLoading ? (
                   <div className="flex justify-center items-center h-32">
-                    <Loader size={20} className="animate-spin text-zinc-500" />
+                    <Loader size={20} className="animate-spin text-muted" />
                   </div>
                 ) : posts.length === 0 ? (
-                  <div className="text-center py-20 text-zinc-600 space-y-2">
+                  <div className="text-center py-20 text-muted space-y-2">
                     <p className="font-display text-xl">∅</p>
                     <p className="text-[10px] uppercase tracking-widest font-mono">
                       {isOwner ? "Genera un post" : "Sin posts"}
@@ -429,7 +429,7 @@ export function CharacterDetailModal({
                     chat_id: currentChat?.id || "00000000-0000-0000-0000-000000000000"
                   })}
                   disabled={createPost.isPending}
-                  className="absolute bottom-16 right-3 w-10 h-10 bg-blue-500 hover:bg-blue-600 rounded-full shadow-lg flex items-center justify-center text-white transition-transform active:scale-95 z-40 disabled:opacity-50"
+                  className="absolute bottom-16 right-3 w-10 h-10 bg-primary hover:bg-primary-hover rounded-full shadow-lg flex items-center justify-center text-ink transition-transform active:scale-95 z-40 disabled:opacity-50"
                   title="Generar post nuevo"
                 >
                   {createPost.isPending ? <Loader size={16} className="animate-spin" /> : <Plus size={20} />}
@@ -437,16 +437,16 @@ export function CharacterDetailModal({
               )}
 
               {/* Bottom Navigation Dock */}
-              <div className="absolute bottom-0 inset-x-0 h-12 bg-black border-t border-zinc-900 flex justify-around items-center px-4 z-40">
+              <div className="absolute bottom-0 inset-x-0 h-12 bg-black border-t border-edge flex justify-around items-center px-4 z-40">
                 <button 
                   onClick={() => setNetwork('twitter')} 
-                  className={`p-2 rounded-full transition-colors ${network === 'twitter' ? 'text-white' : 'text-zinc-600 hover:text-zinc-400'}`}
+                  className={`p-2 rounded-full transition-colors ${network === 'twitter' ? 'text-white' : 'text-muted hover:text-muted'}`}
                 >
                   <Hash size={18} className={network === 'twitter' ? 'fill-current' : ''} />
                 </button>
                 <button 
                   onClick={() => setNetwork('instagram')} 
-                  className={`p-2 rounded-full transition-colors ${network === 'instagram' ? 'text-white' : 'text-zinc-600 hover:text-zinc-400'}`}
+                  className={`p-2 rounded-full transition-colors ${network === 'instagram' ? 'text-white' : 'text-muted hover:text-muted'}`}
                 >
                   <Camera size={18} className={network === 'instagram' ? 'stroke-[2px]' : ''} />
                 </button>
@@ -456,41 +456,41 @@ export function CharacterDetailModal({
         </div>
 
         {/* ── RIGHT: Dossier ── */}
-        <div className="w-full md:w-[44%] shrink-0 bg-[#1C1815]/90 flex flex-col overflow-y-auto custom-scrollbar">
+        <div className="w-full md:w-[44%] shrink-0 bg-surface/90 flex flex-col overflow-y-auto custom-scrollbar">
           {/* Portrait */}
           <div className="relative shrink-0 h-64 w-full overflow-hidden">
             {avatarUrl ? (
               <img src={avatarUrl} alt={character.name} className="w-full h-full object-cover object-top" />
             ) : (
-              <div className="w-full h-full bg-[#252019] flex items-center justify-center">
-                <span className="font-display text-6xl text-[#A89F8C]/20">{character.name.charAt(0)}</span>
+              <div className="w-full h-full bg-tile flex items-center justify-center">
+                <span className="font-display text-6xl text-muted/20">{character.name.charAt(0)}</span>
               </div>
             )}
-            <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#1C1815] to-transparent" />
+            <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-surface to-transparent" />
           </div>
 
           <div className="flex-1 p-6 flex flex-col gap-5">
             {/* Identity */}
             <div>
-              <h1 className="font-display text-2xl text-[#E8E1D3] leading-tight">{character.name}</h1>
+              <h1 className="font-display text-2xl text-foreground leading-tight">{character.name}</h1>
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {character.tags && character.tags.length > 0 ? (
                   character.tags.map((tag) => (
                     <span
                       key={tag.id}
-                      className="font-mono text-[10px] uppercase tracking-wider text-[#8B6F47] bg-[#8B6F47]/10 border border-[#8B6F47]/25 px-2 py-0.5 rounded-[3px]"
+                      className="font-mono text-[10px] uppercase tracking-wider text-primary bg-primary/10 border border-primary/25 px-2 py-0.5 rounded-[3px]"
                     >
                       #{tag.name}
                     </span>
                   ))
                 ) : (
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#A89F8C]/50 border border-white/5 px-2 py-0.5 rounded-[3px]">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-muted/50 border border-white/5 px-2 py-0.5 rounded-[3px]">
                     #Original
                   </span>
                 )}
               </div>
               {character.short_description && (
-                <p className="font-body text-sm text-[#A89F8C] leading-relaxed mt-3 italic">
+                <p className="font-body text-sm text-muted leading-relaxed mt-3 italic">
                   {character.short_description}
                 </p>
               )}
@@ -501,14 +501,14 @@ export function CharacterDetailModal({
               <div className="space-y-3">
                 {character.description && (
                   <div>
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#A89F8C]/60 mb-1">Descripción</p>
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-muted/60 mb-1">Descripción</p>
                     <CharacterCatalogDescription>{character.description}</CharacterCatalogDescription>
                   </div>
                 )}
                 {character.personality && (
                   <div>
-                    <p className="font-mono text-[10px] uppercase tracking-wider text-[#A89F8C]/60 mb-1">Personalidad</p>
-                    <p className="font-body text-xs text-[#E8E1D3]/80 leading-relaxed line-clamp-3">
+                    <p className="font-mono text-[10px] uppercase tracking-wider text-muted/60 mb-1">Personalidad</p>
+                    <p className="font-body text-xs text-foreground/80 leading-relaxed line-clamp-3">
                       {character.personality}
                     </p>
                   </div>
@@ -517,15 +517,15 @@ export function CharacterDetailModal({
             )}
 
             {/* Creator Tip */}
-            <div className="bg-[#12100E]/40 border border-[#8B6F47]/20 rounded-[3px] p-3 space-y-1.5">
+            <div className="bg-base/40 border border-primary/20 rounded-[3px] p-3 space-y-1.5">
               <div className="flex items-center gap-1.5">
-                <BookOpen size={11} className="text-[#8B6F47]" />
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[#8B6F47]">Consejo del Creador</p>
+                <BookOpen size={11} className="text-primary" />
+                <p className="font-mono text-[10px] uppercase tracking-wider text-primary">Consejo del Creador</p>
               </div>
               {character.scenario ? (
-                <p className="font-body text-xs text-[#A89F8C] leading-relaxed">{character.scenario}</p>
+                <p className="font-body text-xs text-muted leading-relaxed">{character.scenario}</p>
               ) : (
-                <p className="font-body text-xs text-[#A89F8C]/60 leading-relaxed italic">
+                <p className="font-body text-xs text-muted/60 leading-relaxed italic">
                   Habla de forma natural. Este personaje responde mejor cuando la conversación fluye de manera orgánica. Temperatura recomendada: 1.0.
                 </p>
               )}
@@ -536,11 +536,11 @@ export function CharacterDetailModal({
             {/* Actions */}
             <div className="space-y-3 pt-4 border-t border-white/5">
               <div className="flex flex-col gap-2">
-                <label className="text-xs text-[#A89F8C] uppercase tracking-wider font-mono">Misión / Escenario (Opcional)</label>
+                <label className="text-xs text-muted uppercase tracking-wider font-mono">Misión / Escenario (Opcional)</label>
                 <select 
                   value={selectedScenarioId}
                   onChange={(e) => setSelectedScenarioId(e.target.value)}
-                  className="bg-[#12100E] border border-white/10 rounded-[3px] px-3 py-2 text-sm text-[#E8E1D3] focus:outline-none focus:border-[#8B6F47]"
+                  className="bg-base border border-white/10 rounded-[3px] px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
                 >
                   <option value="">Sin misión (Free Roam)</option>
                   {scenarios.map((s: any) => (
@@ -552,13 +552,13 @@ export function CharacterDetailModal({
               <div className="space-y-2 pt-2">
                 <button
                   onClick={() => { onClose(); onStartChat(character.id); }}
-                  className="w-full py-2.5 px-4 rounded-[3px] font-body text-sm font-semibold bg-[#8B6F47] text-[#12100E] hover:bg-[#A6875C] active:scale-[0.98] transition-all duration-200"
+                  className="w-full py-2.5 px-4 rounded-[3px] font-body text-sm font-semibold bg-primary text-ink hover:bg-primary-hover active:scale-[0.98] transition-all duration-200"
                 >
                   Continuar Chat
                 </button>
                 <button
                   onClick={() => { onClose(); onNewChat(character.id, selectedScenarioId || undefined); }}
-                  className="w-full py-2 px-4 rounded-[3px] font-body text-sm font-medium border border-white/10 text-[#E8E1D3] hover:bg-white/5 hover:border-white/20 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2"
+                  className="w-full py-2 px-4 rounded-[3px] font-body text-sm font-medium border border-white/10 text-foreground hover:bg-white/5 hover:border-white/20 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2"
                 >
                   <Plus size={14} />
                   Nueva Historia

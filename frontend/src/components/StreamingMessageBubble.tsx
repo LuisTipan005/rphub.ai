@@ -76,6 +76,8 @@ export function StreamingMessageBubble({
           `${import.meta.env.VITE_API_URL}/api/chats/${chatId}/messages`,
           {
             method: 'POST',
+            // A visibility change must not replay this message-creating request.
+            openWhenHidden: true,
             signal: ctrl.signal,
             headers: {
               'Content-Type': 'application/json',
@@ -116,6 +118,7 @@ export function StreamingMessageBubble({
           console.error(err);
           onError?.(streamErrorMessage(err));
           onDone();
+          onRefetch();
         }
       }
     })();
@@ -127,7 +130,7 @@ export function StreamingMessageBubble({
   return (
     <div className="max-w-7xl mx-auto px-6 py-3 animate-in fade-in transition-all duration-150 ease-out">
       <div className="flex items-center gap-4 mb-3">
-        <div className="w-10 h-10 rounded-full overflow-hidden bg-surface2 border border-white/10 shrink-0 shadow-glow-bronze-sm">
+        <div className="w-10 h-10 rounded-full overflow-hidden bg-tile border border-white/10 shrink-0 shadow-glow-primary-sm">
           {characterAvatarUrl ? (
             <img
               src={characterAvatarUrl.startsWith('http') ? characterAvatarUrl : `${import.meta.env.VITE_API_URL}${characterAvatarUrl}`}
@@ -140,21 +143,21 @@ export function StreamingMessageBubble({
             </div>
           )}
         </div>
-        <span className="flex items-center gap-2 font-mono text-base uppercase tracking-widest text-bronze-light">
+        <span className="flex items-center gap-2 font-mono text-base uppercase tracking-widest text-white">
           {characterName || 'Assistant'}
           {!content && (
             <span className="flex gap-0.5">
-              <span className="w-1 h-1 rounded-full bg-bronze animate-pulse [animation-delay:0ms]" />
-              <span className="w-1 h-1 rounded-full bg-bronze animate-pulse [animation-delay:150ms]" />
-              <span className="w-1 h-1 rounded-full bg-bronze animate-pulse [animation-delay:300ms]" />
+              <span className="w-1 h-1 rounded-full bg-primary animate-pulse [animation-delay:0ms]" />
+              <span className="w-1 h-1 rounded-full bg-primary animate-pulse [animation-delay:150ms]" />
+              <span className="w-1 h-1 rounded-full bg-primary animate-pulse [animation-delay:300ms]" />
             </span>
           )}
         </span>
       </div>
-      <div className="font-display text-[19px] leading-relaxed text-warm whitespace-pre-wrap">
+      <div className="font-display text-[19px] leading-relaxed markdown-content whitespace-pre-wrap">
         <ReactMarkdown components={markdownComponents}>{content}</ReactMarkdown>
         {!content.endsWith('\n') && (
-          <span className="inline-block w-[2px] h-4 bg-bronze ml-0.5 animate-pulse align-middle" />
+          <span className="inline-block w-[2px] h-4 bg-primary ml-0.5 animate-pulse align-middle" />
         )}
       </div>
     </div>

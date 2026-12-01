@@ -129,29 +129,29 @@ export default function Login() {
   };
 
   return (
-    <div className="bg-[#12100E] text-[#E8E1D3] font-body">
+    <div className="bg-base text-foreground font-body">
       
       {/* Header / Nav */}
-      <header className="fixed top-0 inset-x-0 z-50 flex items-center justify-between px-6 py-4 bg-gradient-to-b from-[#12100E] to-transparent pointer-events-none">
+      <header className="fixed top-0 inset-x-0 z-50 flex items-center justify-between px-6 py-4 bg-gradient-to-b from-base to-transparent pointer-events-none">
         <div className="flex-1 pointer-events-auto">
           <h1 className="font-display text-2xl font-medium tracking-tight">
-            <span className="text-[#E8E1D3]">RPHub</span>
-            <span className="text-[#8B6F47]">.ai</span>
+            <span className="text-foreground">RPHub</span>
+            <span className="text-primary">.ai</span>
           </h1>
         </div>
         
         <div className="hidden md:flex flex-1 justify-center pointer-events-auto">
-          <div className="flex items-center bg-[#1C1815]/80 backdrop-blur-md border border-white/10 rounded-full px-4 py-2 gap-2 text-[#A89F8C] hover:text-[#E8E1D3] transition-colors cursor-pointer hover:border-white/20 hover:bg-[#252019]">
+          <div className="flex items-center bg-surface/80 backdrop-blur-md border border-white/10 rounded-full px-4 py-2 gap-2 text-muted hover:text-foreground transition-colors cursor-pointer hover:border-white/20 hover:bg-tile">
             <Search size={14} />
             <span className="text-sm">Describe a character or scenario...</span>
           </div>
         </div>
 
         <div className="flex-1 flex justify-end gap-4 pointer-events-auto">
-          <button onClick={() => openModal('login')} className="px-4 py-2 font-body text-sm text-[#E8E1D3] hover:text-[#A6875C] transition-colors rounded-[3px]">
+          <button onClick={() => openModal('login')} className="px-4 py-2 font-body text-sm text-foreground hover:text-primary-hover transition-colors rounded-[3px]">
             Iniciar Sesión
           </button>
-          <button onClick={() => openModal('register')} className="px-5 py-2 font-body text-sm font-semibold bg-[#8B6F47] text-[#12100E] hover:bg-[#A6875C] hover:shadow-glow-bronze transition-all rounded-full">
+          <button onClick={() => openModal('register')} className="px-5 py-2 font-body text-sm font-semibold bg-primary text-ink hover:bg-primary-hover hover:shadow-glow-primary transition-all rounded-full">
             Registrarse
           </button>
         </div>
@@ -169,7 +169,7 @@ export default function Login() {
             style={{ 
               opacity: bgGlowOpacity,
               visibility: stageVisibility(bgGlowOpacity),
-              background: 'radial-gradient(ellipse 60% 60% at 50% 50%, rgba(139, 111, 71, 0.15), transparent 70%)'
+              background: 'radial-gradient(ellipse 60% 60% at 50% 50%, rgba(227,255,80, 0.15), transparent 70%)'
             }}
           />
 
@@ -190,7 +190,7 @@ export default function Login() {
               return (
                 <div 
                   key={i}
-                  className="absolute w-24 sm:w-32 md:w-40 aspect-[3/4] rounded-card overflow-hidden border border-[#8B6F47]/20 shadow-[0_0_15px_rgba(139,111,71,0.1)] will-change-transform"
+                  className="absolute w-24 sm:w-32 md:w-40 aspect-[3/4] rounded-card overflow-hidden border border-primary/20 shadow-[0_0_15px_rgba(227,255,80,0.1)] will-change-transform"
                   style={{
                     top: img.top,
                     left: img.left,
@@ -198,7 +198,7 @@ export default function Login() {
                   }}
                 >
                   <img src={img.src} alt="" decoding="async" className="w-full h-full object-cover" />
-                  <div className="absolute inset-0 bg-[#12100E]/20" />
+                  <div className="absolute inset-0 bg-base/20" />
                 </div>
               );
             })}
@@ -210,10 +210,10 @@ export default function Login() {
             style={{ opacity: stage2Opacity, visibility: stageVisibility(stage2Opacity), transform: `scale(${0.95 + interpolate(progress, 0.2, 0.4)*0.05})` }}
           >
             <div className="text-center max-w-3xl space-y-6">
-              <p className="font-display text-2xl md:text-4xl leading-relaxed text-[#A89F8C]">
+              <p className="font-display text-2xl md:text-4xl leading-relaxed text-muted">
                 "Los chats convencionales fueron hechos para responder preguntas."
               </p>
-              <p className="font-display text-3xl md:text-5xl leading-tight text-[#E8E1D3]">
+              <p className="font-display text-3xl md:text-5xl leading-tight text-foreground">
                 "RPHub fue creado para vivir historias."
               </p>
             </div>
@@ -225,10 +225,10 @@ export default function Login() {
             style={{ opacity: stage3Opacity, visibility: stageVisibility(stage3Opacity) }}
           >
             <div className="relative w-full h-full max-w-5xl">
-              <span className="absolute top-[25%] left-[10%] md:left-[20%] font-display text-3xl md:text-6xl text-[#E8E1D3]/80 drop-shadow-lg" style={{ transform: `translateY(${interpolate(progress, 0.4, 0.6)*-50}px)` }}>Drama.</span>
-              <span className="absolute top-[35%] right-[10%] md:right-[20%] font-display text-3xl md:text-6xl text-[#E8E1D3]/80 drop-shadow-lg" style={{ transform: `translateY(${interpolate(progress, 0.4, 0.6)*50}px)` }}>Misterio.</span>
-              <span className="absolute bottom-[40%] left-[15%] md:left-[30%] font-display text-3xl md:text-6xl text-[#E8E1D3]/80 drop-shadow-lg" style={{ transform: `translateY(${interpolate(progress, 0.4, 0.6)*-30}px)` }}>Romance.</span>
-              <span className="absolute bottom-[25%] right-[15%] md:right-[25%] font-display text-3xl md:text-6xl text-[#A6875C] drop-shadow-glow-bronze" style={{ transform: `translateY(${interpolate(progress, 0.4, 0.6)*30}px)` }}>Libertad absoluta.</span>
+              <span className="absolute top-[25%] left-[10%] md:left-[20%] font-display text-3xl md:text-6xl text-foreground/80 drop-shadow-lg" style={{ transform: `translateY(${interpolate(progress, 0.4, 0.6)*-50}px)` }}>Drama.</span>
+              <span className="absolute top-[35%] right-[10%] md:right-[20%] font-display text-3xl md:text-6xl text-foreground/80 drop-shadow-lg" style={{ transform: `translateY(${interpolate(progress, 0.4, 0.6)*50}px)` }}>Misterio.</span>
+              <span className="absolute bottom-[40%] left-[15%] md:left-[30%] font-display text-3xl md:text-6xl text-foreground/80 drop-shadow-lg" style={{ transform: `translateY(${interpolate(progress, 0.4, 0.6)*-30}px)` }}>Romance.</span>
+              <span className="absolute bottom-[25%] right-[15%] md:right-[25%] font-display text-3xl md:text-6xl text-primary-hover drop-shadow-[0_0_14px_rgba(227,255,80,0.22)]" style={{ transform: `translateY(${interpolate(progress, 0.4, 0.6)*30}px)` }}>Libertad absoluta.</span>
             </div>
           </div>
 
@@ -238,11 +238,11 @@ export default function Login() {
             style={{ opacity: stage4Opacity, visibility: stageVisibility(stage4Opacity), transform: `scale(${0.95 + interpolate(progress, 0.6, 0.8)*0.05})` }}
           >
             <div className="text-center max-w-4xl flex flex-col items-center">
-              <h2 className="font-display text-4xl md:text-6xl leading-tight text-[#E8E1D3] drop-shadow-xl mb-6">
+              <h2 className="font-display text-4xl md:text-6xl leading-tight text-foreground drop-shadow-xl mb-6">
                 Tú escribes el primer paso.<br />Ellos recuerdan cada detalle.
               </h2>
-              <div className="bg-[#8B6F47]/10 border border-[#8B6F47]/30 px-4 py-2 rounded-[3px] backdrop-blur-md">
-                <span className="font-mono text-xs md:text-sm text-[#A6875C] uppercase tracking-widest">
+              <div className="bg-primary/10 border border-primary/30 px-4 py-2 rounded-[3px] backdrop-blur-md">
+                <span className="font-mono text-xs md:text-sm text-primary-hover uppercase tracking-widest">
                   [ DEEPSEEK NARRATIVE ENGINE • ZERO RESTRICTIONS ]
                 </span>
               </div>
@@ -255,18 +255,18 @@ export default function Login() {
             style={{ opacity: stage5Opacity, visibility: stageVisibility(stage5Opacity) }}
           >
             <div className="text-center flex flex-col items-center pointer-events-auto" style={{ transform: `translateY(${(1 - stage5Opacity) * 40}px)` }}>
-              <h2 className="font-display text-5xl md:text-7xl leading-tight text-[#E8E1D3] drop-shadow-2xl mb-10">
+              <h2 className="font-display text-5xl md:text-7xl leading-tight text-foreground drop-shadow-2xl mb-10">
                 Tu próxima aventura<br />te espera.
               </h2>
               <button 
                 onClick={() => openModal('login')}
-                className="px-8 py-4 bg-[#8B6F47] text-[#12100E] rounded-full font-body text-lg font-bold hover:bg-[#A6875C] hover:shadow-glow-bronze hover:-translate-y-1 transition-all duration-300"
+                className="px-8 py-4 bg-primary text-ink rounded-full font-body text-lg font-bold hover:bg-primary-hover hover:shadow-glow-primary hover:-translate-y-1 transition-all duration-300"
               >
                 Ingresar a RPHub &rarr;
               </button>
               <button 
                 onClick={() => openModal('register')}
-                className="mt-6 font-body text-sm text-[#A89F8C] hover:text-[#E8E1D3] underline underline-offset-4 transition-colors"
+                className="mt-6 font-body text-sm text-muted hover:text-foreground underline underline-offset-4 transition-colors"
               >
                 O crea tu cuenta gratis
               </button>
@@ -339,66 +339,66 @@ function AuthModal({ mode, onClose, onSwitchMode }: { mode: 'login'|'register', 
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-[#12100E]/80 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 bg-base/80 backdrop-blur-sm" onClick={onClose} />
       
-      <div className="relative w-full max-w-sm bg-[#1C1815] border border-white/10 rounded-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
-        <button onClick={onClose} className="absolute top-4 right-4 text-[#A89F8C] hover:text-[#E8E1D3] transition-colors">
+      <div className="relative w-full max-w-sm bg-surface border border-white/10 rounded-card p-8 shadow-2xl animate-in zoom-in-95 duration-200">
+        <button onClick={onClose} className="absolute top-4 right-4 text-muted hover:text-foreground transition-colors">
           ✕
         </button>
 
         <div className="text-center mb-8">
-          <h3 className="font-display text-3xl text-[#E8E1D3] mb-2">
+          <h3 className="font-display text-3xl text-foreground mb-2">
             {mode === 'login' ? 'Bienvenido' : 'Únete a RPHub'}
           </h3>
-          <p className="font-body text-sm text-[#A89F8C]">
+          <p className="font-body text-sm text-muted">
             {mode === 'login' ? 'Inicia sesión para continuar' : 'Crea tu cuenta gratis'}
           </p>
         </div>
 
         {error && (
-          <div className="mb-6 p-3 bg-red-500/10 border border-red-500/20 rounded-[3px] text-center">
-            <p className="font-body text-sm text-red-400">{error}</p>
+          <div className="mb-6 p-3 bg-danger/10 border border-danger/20 rounded-[3px] text-center">
+            <p className="font-body text-sm text-danger">{error}</p>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-5">
           {mode === 'register' && (
             <div className="space-y-1.5">
-              <label htmlFor={`${fieldId}-username`} className="font-mono text-[11px] uppercase tracking-wide text-[#A89F8C]">Username</label>
+              <label htmlFor={`${fieldId}-username`} className="font-mono text-[11px] uppercase tracking-wide text-muted">Username</label>
               <input
                 id={`${fieldId}-username`}
                 type="text"
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                className="w-full bg-[#252019] border border-white/5 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-[#E8E1D3] placeholder:text-[#A89F8C]/40 outline-none transition-all duration-200 focus:border-[#8B6F47] focus:ring-2 focus:ring-[#8B6F47]/25"
+                className="w-full bg-tile border border-white/5 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground placeholder:text-muted/40 outline-none transition-all duration-200 focus:border-primary focus:ring-2 focus:ring-primary/25"
                 placeholder="Tu alias"
               />
             </div>
           )}
 
           <div className="space-y-1.5">
-            <label htmlFor={`${fieldId}-email`} className="font-mono text-[11px] uppercase tracking-wide text-[#A89F8C]">Email</label>
+            <label htmlFor={`${fieldId}-email`} className="font-mono text-[11px] uppercase tracking-wide text-muted">Email</label>
             <input
               id={`${fieldId}-email`}
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-[#252019] border border-white/5 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-[#E8E1D3] placeholder:text-[#A89F8C]/40 outline-none transition-all duration-200 focus:border-[#8B6F47] focus:ring-2 focus:ring-[#8B6F47]/25"
+              className="w-full bg-tile border border-white/5 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground placeholder:text-muted/40 outline-none transition-all duration-200 focus:border-primary focus:ring-2 focus:ring-primary/25"
               placeholder="tu@correo.com"
             />
           </div>
           
           <div className="space-y-1.5">
-            <label htmlFor={`${fieldId}-password`} className="font-mono text-[11px] uppercase tracking-wide text-[#A89F8C]">Contraseña</label>
+            <label htmlFor={`${fieldId}-password`} className="font-mono text-[11px] uppercase tracking-wide text-muted">Contraseña</label>
             <input
               id={`${fieldId}-password`}
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-[#252019] border border-white/5 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-[#E8E1D3] placeholder:text-[#A89F8C]/40 outline-none transition-all duration-200 focus:border-[#8B6F47] focus:ring-2 focus:ring-[#8B6F47]/25"
+              className="w-full bg-tile border border-white/5 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground placeholder:text-muted/40 outline-none transition-all duration-200 focus:border-primary focus:ring-2 focus:ring-primary/25"
               placeholder="••••••••"
             />
           </div>
@@ -406,18 +406,18 @@ function AuthModal({ mode, onClose, onSwitchMode }: { mode: 'login'|'register', 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 mt-2 rounded-[3px] font-body text-sm font-semibold bg-[#8B6F47] text-[#12100E] transition-all duration-200 hover:bg-[#A6875C] hover:shadow-glow-bronze active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
+            className="w-full py-3 mt-2 rounded-[3px] font-body text-sm font-semibold bg-primary text-ink transition-all duration-200 hover:bg-primary-hover hover:shadow-glow-primary active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
           >
             {loading ? 'Procesando...' : (mode === 'login' ? 'Ingresar' : 'Crear Cuenta')}
           </button>
         </form>
 
-        <p className="text-center font-body text-sm text-[#A89F8C] mt-8">
+        <p className="text-center font-body text-sm text-muted mt-8">
           {mode === 'login' ? '¿No tienes cuenta?' : '¿Ya tienes cuenta?'}{' '}
           <button 
             type="button"
             onClick={() => onSwitchMode(mode === 'login' ? 'register' : 'login')}
-            className="text-[#A6875C] hover:text-[#E8E1D3] underline underline-offset-4 transition-colors"
+            className="text-primary-hover hover:text-foreground underline underline-offset-4 transition-colors"
           >
             {mode === 'login' ? 'Regístrate' : 'Inicia Sesión'}
           </button>

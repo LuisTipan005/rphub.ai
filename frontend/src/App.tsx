@@ -18,7 +18,7 @@ const Scenarios = lazy(() => import('./pages/Scenarios'));
 const Lobby = lazy(() => import('./pages/Lobby'));
 
 const FullScreenLoader = () => (
-  <div className="min-h-screen bg-background flex items-center justify-center text-textWarm">Cargando...</div>
+  <div className="min-h-screen bg-base flex items-center justify-center text-foreground">Cargando...</div>
 );
 
 function App() {

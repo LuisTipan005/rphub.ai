@@ -110,6 +110,7 @@ export const MessageBubble = memo(function MessageBubble({
         `${import.meta.env.VITE_API_URL}/api/chats/${chatId}/messages/${msg.id}/swipe`,
         {
           method: 'POST',
+          openWhenHidden: true,
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           onopen: ensureStreamOpened,
           onmessage(ev) {
@@ -141,6 +142,7 @@ export const MessageBubble = memo(function MessageBubble({
       setIsInlineSwipe(false);
       onError?.(streamErrorMessage(err));
       onSwipeEnd();
+      onRefetch();
     }
   };
 
@@ -169,7 +171,7 @@ export const MessageBubble = memo(function MessageBubble({
       {/* Header row */}
       <div className="flex justify-between items-center mb-2">
         <div className="flex items-center gap-4">
-          <div className="w-10 h-10 rounded-full overflow-hidden bg-surface2 border border-white/10 shrink-0 shadow-glow-bronze-sm">
+          <div className="w-10 h-10 rounded-full overflow-hidden bg-tile border border-white/10 shrink-0 shadow-glow-primary-sm">
             {msg.role === 'user' ? (
               personaAvatarUrl ? (
                 <img
@@ -196,7 +198,7 @@ export const MessageBubble = memo(function MessageBubble({
               )
             )}
           </div>
-          <span className="block font-mono text-base uppercase tracking-widest text-bronze-light">
+          <span className="block font-mono text-base uppercase tracking-widest text-white">
             {msg.role === 'user' ? (personaName || 'Tú') : (characterName || 'Assistant')}
           </span>
         </div>
@@ -205,21 +207,21 @@ export const MessageBubble = memo(function MessageBubble({
         <div className="flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
           <button
             onClick={() => onPin(msg.id, !msg.is_pinned)}
-            className={`p-1 rounded ${msg.is_pinned ? 'text-bronze bg-bronze/10' : 'text-muted hover:text-bronze-light hover:bg-white/5'}`}
+            className={`p-1 rounded ${msg.is_pinned ? 'text-primary bg-primary/10' : 'text-muted hover:text-primary-hover hover:bg-white/5'}`}
             title={msg.is_pinned ? 'Desfijar' : 'Fijar en memoria'}
           >
             <Pin size={14} className={msg.is_pinned ? 'fill-current' : ''} />
           </button>
           <button
             onClick={() => onRemember(content)}
-            className="p-1 text-muted hover:text-bronze-light hover:bg-white/5 rounded"
+            className="p-1 text-muted hover:text-primary-hover hover:bg-white/5 rounded"
             title="Recordar esto"
           >
             <Bookmark size={14} />
           </button>
           <button
             onClick={handleStartEdit}
-            className="p-1 text-muted hover:text-bronze-light hover:bg-white/5 rounded"
+            className="p-1 text-muted hover:text-primary-hover hover:bg-white/5 rounded"
             title="Editar"
           >
             <Edit2 size={14} />
@@ -228,7 +230,7 @@ export const MessageBubble = memo(function MessageBubble({
             <button
               onClick={handleSwipe}
               disabled={isAnyStreaming}
-              className="p-1 text-muted hover:text-bronze hover:bg-white/5 rounded disabled:opacity-30"
+              className="p-1 text-muted hover:text-primary hover:bg-white/5 rounded disabled:opacity-30"
               title="Generar otra respuesta"
             >
               <RotateCcw size={14} className={isSwiping ? 'animate-spin' : ''} />
@@ -236,7 +238,7 @@ export const MessageBubble = memo(function MessageBubble({
           )}
           <button
             onClick={() => onDelete(msg.id)}
-            className="p-1 text-muted hover:text-rust hover:bg-rust/10 rounded"
+            className="p-1 text-muted hover:text-danger hover:bg-danger/10 rounded"
             title="Eliminar"
           >
             <Trash2 size={14} />
@@ -246,19 +248,19 @@ export const MessageBubble = memo(function MessageBubble({
 
       {/* Content area */}
       {isInlineSwipe ? (
-        <div className="font-display text-[19px] leading-relaxed text-warm whitespace-pre-wrap transition-all duration-150 ease-out">
+        <div className="font-display text-[19px] leading-relaxed markdown-content whitespace-pre-wrap transition-all duration-150 ease-out">
           {swipeContent ? (
             <>
               <ReactMarkdown components={markdownComponents}>{swipeContent}</ReactMarkdown>
               {!swipeContent.endsWith('\n') && (
-                <span className="inline-block w-[2px] h-4 bg-bronze ml-0.5 animate-pulse align-middle" />
+                <span className="inline-block w-[2px] h-4 bg-primary ml-0.5 animate-pulse align-middle" />
               )}
             </>
           ) : (
             <span className="flex gap-1 items-center h-7">
-              <span className="w-1.5 h-1.5 rounded-full bg-bronze animate-pulse [animation-delay:0ms]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-bronze animate-pulse [animation-delay:150ms]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-bronze animate-pulse [animation-delay:300ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:150ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:300ms]" />
             </span>
           )}
         </div>
@@ -267,30 +269,43 @@ export const MessageBubble = memo(function MessageBubble({
           <textarea
             value={editDraft}
             onChange={e => setEditDraft(e.target.value)}
-            className="w-full bg-surface border border-white/10 rounded px-3 py-2 font-body text-sm text-warm focus:border-bronze focus:ring-1 focus:ring-bronze outline-none min-h-[100px] resize-y"
+            className="w-full bg-surface border border-white/10 rounded px-3 py-2 font-body text-sm text-foreground focus:border-primary focus:ring-1 focus:ring-primary outline-none min-h-[100px] resize-y"
           />
           <div className="flex space-x-2 justify-end">
-            <button onClick={() => setIsEditing(false)} className="px-3 py-1.5 text-xs text-muted hover:text-warm">
+            <button onClick={() => setIsEditing(false)} className="px-3 py-1.5 text-xs text-muted hover:text-foreground">
               Cancelar
             </button>
             <button
               onClick={handleSaveEdit}
-              className="px-3 py-1.5 text-xs bg-bronze/20 text-bronze-light rounded hover:bg-bronze hover:text-base transition-colors"
+              className="px-3 py-1.5 text-xs bg-primary/20 text-primary-hover rounded hover:bg-primary hover:text-ink transition-colors"
             >
               Guardar
             </button>
           </div>
         </div>
       ) : (
-        <div className="font-display text-[19px] leading-relaxed text-warm whitespace-pre-wrap">
+        <div className="font-display text-[19px] leading-relaxed markdown-content whitespace-pre-wrap">
           <ReactMarkdown components={markdownComponents}>{content}</ReactMarkdown>
+          {activeVariant?.status === 'pending' && (
+            <p role="status" className="text-sm text-muted">Generando respuesta…</p>
+          )}
+          {activeVariant?.status === 'failed' && (
+            <button
+              type="button"
+              disabled={isAnyStreaming}
+              onClick={handleSwipe}
+              className="mt-2 text-sm text-primary underline disabled:opacity-50"
+            >
+              Reintentar respuesta
+            </button>
+          )}
 
           {msg.role === 'assistant' && totalVariants > 1 && (
             <div className="flex items-center gap-3 mt-4 text-xs font-mono text-muted/60 opacity-0 group-hover:opacity-100 transition-opacity">
               <button
                 disabled={activeIndex === 0}
                 onClick={() => onActivateVariant(msg.id, msg.variants![activeIndex - 1].id)}
-                className="hover:text-bronze transition-colors disabled:opacity-30 disabled:hover:text-muted/60"
+                className="hover:text-primary transition-colors disabled:opacity-30 disabled:hover:text-muted/60"
               >
                 {'<'}
               </button>
@@ -298,7 +313,7 @@ export const MessageBubble = memo(function MessageBubble({
               <button
                 disabled={activeIndex === totalVariants - 1}
                 onClick={() => onActivateVariant(msg.id, msg.variants![activeIndex + 1].id)}
-                className="hover:text-bronze transition-colors disabled:opacity-30 disabled:hover:text-muted/60"
+                className="hover:text-primary transition-colors disabled:opacity-30 disabled:hover:text-muted/60"
               >
                 {'>'}
               </button>

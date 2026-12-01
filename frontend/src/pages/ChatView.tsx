@@ -35,6 +35,10 @@ function timeAgo(dateStr: string): string {
 
 export default function ChatView() {
   const { chatId } = useParams<{ chatId: string }>();
+  return chatId ? <ChatSession key={chatId} chatId={chatId} /> : null;
+}
+
+function ChatSession({ chatId }: { chatId: string }) {
   const navigate = useNavigate();
   const { data: chatData } = useChat(chatId!);
   // Otras sesiones con el mismo personaje, para el historial del panel lateral
@@ -84,6 +88,10 @@ export default function ChatView() {
   // Streaming state — just a flag + the pending text to trigger the streamer
   const [isStreaming, setIsStreaming] = useState(false);
   const [pendingUserText, setPendingUserText] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const isGenerating = isStreaming || messages.some(message =>
+    message.variants?.some(variant => variant.status === 'pending'),
+  );
   // Aviso visible cuando un envío o swipe falla (p. ej. 429 por rate limiting)
   const [chatError, setChatError] = useState<string | null>(null);
   useEffect(() => {
@@ -179,7 +187,7 @@ export default function ChatView() {
   // ── Streaming callbacks (called by StreamingMessageBubble) ──────────────
 
   const handleSendText = (userText: string) => {
-    if (!userText.trim() || isStreaming) return;
+    if (!userText.trim() || isGenerating) return;
     setChatError(null);
     setIsStreaming(true);
     setIsUserScrolledUp(false);
@@ -187,11 +195,14 @@ export default function ChatView() {
   };
 
   const handleUserMessageCreated = (msg: MessageRead) => {
-    setMessages(prev => [...prev, msg]);
+    setDraft('');
+    setMessages(prev => prev.some(message => message.id === msg.id) ? prev : [...prev, msg]);
   };
 
   const handleAssistantMessageCreated = (msg: MessageRead) => {
-    setMessages(prev => [...prev, msg]);
+    setMessages(prev => prev.some(message => message.id === msg.id)
+      ? prev.map(message => message.id === msg.id ? msg : message)
+      : [...prev, msg]);
   };
 
   const handleStreamDone = () => {
@@ -211,7 +222,7 @@ export default function ChatView() {
     updateMessage({ chatId: chatId!, messageId: msgId, data: { content: newContent } });
   };
 
-  if (isLoading) return <div className="text-textWarm/50 p-8">Cargando historial...</div>;
+  if (isLoading) return <div className="text-foreground/50 p-8">Cargando historial...</div>;
 
   const persona = personas?.find(p => p.id === chatData?.persona_id);
 
@@ -229,7 +240,7 @@ export default function ChatView() {
           <div className="flex-1 flex justify-end">
             <button
               onClick={() => setIsSettingsOpen(true)}
-              className="text-muted hover:text-bronze-light transition-colors p-2 rounded-md hover:bg-white/5"
+              className="text-muted hover:text-primary-hover transition-colors p-2 rounded-md hover:bg-white/5"
               title="Configuración del Chat"
             >
               <Settings size={18} />
@@ -240,24 +251,24 @@ export default function ChatView() {
 
       {/* Objective Panel */}
       {chatData?.current_objective && (
-        <div className="bg-rust/5 border-b border-rust/10 p-3 z-10 w-full shrink-0">
+        <div className="bg-danger/5 border-b border-danger/10 p-3 z-10 w-full shrink-0">
           <div className="max-w-7xl mx-auto px-4">
             <div className="flex justify-between items-center text-sm">
-              <div className="flex items-center gap-2 text-rust flex-1 mr-4">
+              <div className="flex items-center gap-2 text-danger flex-1 mr-4">
                 <span className="font-bold tracking-wider uppercase whitespace-nowrap">Misión:</span>
-                {!isEditingObjective && <span className="text-warm/80 font-body truncate">{chatData.current_objective}</span>}
+                {!isEditingObjective && <span className="text-foreground/80 font-body truncate">{chatData.current_objective}</span>}
               </div>
               {!isEditingObjective && (
                 <div className="flex space-x-2 shrink-0">
                   <button
                     onClick={() => { setObjectiveInput(chatData.current_objective || ''); setIsEditingObjective(true); }}
-                    className="text-muted hover:text-bronze text-xs border border-white/10 rounded px-2 py-1 transition-colors"
+                    className="text-muted hover:text-primary text-xs border border-white/10 rounded px-2 py-1 transition-colors"
                   >
                     Editar
                   </button>
                   <button
                     onClick={() => updateChat({ chatId: chatId!, data: { current_objective: '' } })}
-                    className="text-rust hover:text-rust-light border border-rust/30 hover:bg-rust/10 text-xs rounded px-2 py-1 transition-colors"
+                    className="text-danger hover:text-danger-hover border border-danger/30 hover:bg-danger/10 text-xs rounded px-2 py-1 transition-colors"
                   >
                     Descartar
                   </button>
@@ -270,17 +281,17 @@ export default function ChatView() {
                   type="text"
                   value={objectiveInput}
                   onChange={e => setObjectiveInput(e.target.value)}
-                  className="flex-1 bg-surface border border-white/10 rounded px-2 py-1.5 text-sm text-warm focus:border-bronze focus:outline-none"
+                  className="flex-1 bg-surface border border-white/10 rounded px-2 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
                   placeholder="Nuevo objetivo..."
                   autoFocus
                 />
                 <button
                   onClick={() => { updateChat({ chatId: chatId!, data: { current_objective: objectiveInput } }); setIsEditingObjective(false); }}
-                  className="bg-bronze/20 text-bronze hover:bg-bronze hover:text-base px-3 py-1.5 rounded text-sm transition-colors"
+                  className="bg-primary/20 text-primary hover:bg-primary hover:text-ink px-3 py-1.5 rounded text-sm transition-colors"
                 >
                   Guardar
                 </button>
-                <button onClick={() => setIsEditingObjective(false)} className="text-muted hover:text-warm px-3 py-1.5 rounded text-sm">
+                <button onClick={() => setIsEditingObjective(false)} className="text-muted hover:text-foreground px-3 py-1.5 rounded text-sm">
                   Cancelar
                 </button>
               </div>
@@ -317,7 +328,7 @@ export default function ChatView() {
               characterAvatarUrl={character?.avatar_url ?? undefined}
               personaName={persona?.name}
               personaAvatarUrl={persona?.avatar_url ?? undefined}
-              isAnyStreaming={isStreaming}
+              isAnyStreaming={isGenerating}
               onDelete={msgId => deleteMessage({ chatId: chatId!, messageId: msgId })}
               onPin={(msgId, isPinned) => pinMessage({ chatId: chatId!, messageId: msgId, isPinned })}
               onRemember={content => { setMemoryDefaultContent(content); setEditingMemory(null); setIsMemoryModalOpen(true); }}
@@ -353,10 +364,10 @@ export default function ChatView() {
 
       {chatError && (
         <div role="alert" className="max-w-7xl w-full mx-auto px-6">
-          <div className="flex items-start gap-3 rounded-lg border border-rust/40 bg-rust/10 px-4 py-3 text-sm text-warm animate-in fade-in duration-200">
-            <AlertCircle size={16} className="text-rust shrink-0 mt-0.5" />
+          <div className="flex items-start gap-3 rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-foreground animate-in fade-in duration-200">
+            <AlertCircle size={16} className="text-danger shrink-0 mt-0.5" />
             <p className="flex-1">{chatError}</p>
-            <button onClick={() => setChatError(null)} className="text-muted hover:text-warm" aria-label="Cerrar aviso">
+            <button onClick={() => setChatError(null)} className="text-muted hover:text-foreground" aria-label="Cerrar aviso">
               <X size={14} />
             </button>
           </div>
@@ -364,24 +375,24 @@ export default function ChatView() {
       )}
 
       {/* Input Area */}
-      <ChatInput onSend={handleSendText} isStreaming={isStreaming} />
+      <ChatInput onSend={handleSendText} isStreaming={isGenerating} value={draft} onChange={setDraft} />
 
       {/* Settings Drawer Backdrop */}
       <div
-        className={`fixed inset-0 bg-[#12100E]/60 backdrop-blur-sm z-40 transition-opacity duration-300 ${isSettingsOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+        className={`fixed inset-0 bg-base/60 backdrop-blur-sm z-40 transition-opacity duration-300 ${isSettingsOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
         onClick={() => setIsSettingsOpen(false)}
       />
 
       {/* Settings Drawer Panel */}
       <div
-        className={`fixed top-0 right-0 h-screen w-80 sm:w-96 z-50 bg-[#1C1815]/95 backdrop-blur-md border-l border-white/10 flex flex-col p-6 shadow-2xl transition-transform duration-300 ease-in-out ${isSettingsOpen ? 'translate-x-0' : 'translate-x-full'}`}
+        className={`fixed top-0 right-0 h-screen w-80 sm:w-96 z-50 bg-surface/95 backdrop-blur-md border-l border-white/10 flex flex-col p-6 shadow-2xl transition-transform duration-300 ease-in-out ${isSettingsOpen ? 'translate-x-0' : 'translate-x-full'}`}
       >
         {chatData && (
           <>
             {/* Drawer Header */}
             <div className="flex justify-between items-center mb-2 shrink-0">
-              <h3 className="font-display text-xl text-[#E8E1D3]">Configuración de la Sesión</h3>
-              <button onClick={() => setIsSettingsOpen(false)} className="text-[#A89F8C] hover:text-[#E8E1D3] hover:bg-white/5 p-1.5 rounded-[3px] transition-colors">
+              <h3 className="font-display text-xl text-foreground">Configuración de la Sesión</h3>
+              <button onClick={() => setIsSettingsOpen(false)} className="text-muted hover:text-foreground hover:bg-white/5 p-1.5 rounded-[3px] transition-colors">
                 <X size={20} />
               </button>
             </div>
@@ -389,11 +400,11 @@ export default function ChatView() {
             {/* Scrollable Body */}
             <div className="flex-1 overflow-y-auto space-y-6 py-4 pr-1 custom-scrollbar">
               <div className="space-y-2">
-                <label className="block text-xs font-mono tracking-widest uppercase text-[#A89F8C]">Modelo</label>
+                <label className="block text-xs font-mono tracking-widest uppercase text-muted">Modelo</label>
                 <select
                   value={chatData.model}
                   onChange={e => updateChat({ chatId: chatId!, data: { model: e.target.value } })}
-                  className="w-full bg-[#1C1815] border border-white/10 rounded-[3px] px-3 py-2 font-body text-sm text-[#E8E1D3] focus:border-[#8B6F47] focus:ring-2 focus:ring-[#8B6F47]/25 outline-none appearance-none transition-all duration-200"
+                  className="w-full bg-surface border border-white/10 rounded-[3px] px-3 py-2 font-body text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none appearance-none transition-all duration-200"
                 >
                   {models ? (
                     <>
@@ -420,28 +431,28 @@ export default function ChatView() {
               </div>
 
               <div className="space-y-2">
-                <label className="flex justify-between text-xs font-mono tracking-widest uppercase text-[#A89F8C]">
+                <label className="flex justify-between text-xs font-mono tracking-widest uppercase text-muted">
                   <span>Temperatura</span>
-                  <span className="text-[#A6875C]">{chatData.temperature.toFixed(1)}</span>
+                  <span className="text-primary-hover">{chatData.temperature.toFixed(1)}</span>
                 </label>
                 <input
                   type="range"
                   min="0" max="2" step="0.1"
                   value={chatData.temperature}
                   onChange={e => updateChat({ chatId: chatId!, data: { temperature: parseFloat(e.target.value) } })}
-                  className="w-full accent-[#8B6F47]"
+                  className="w-full accent-primary"
                 />
-                <p className="text-[11px] text-[#A89F8C] font-body leading-tight">Valores más altos hacen las respuestas más creativas pero menos predecibles.</p>
+                <p className="text-[11px] text-muted font-body leading-tight">Valores más altos hacen las respuestas más creativas pero menos predecibles.</p>
               </div>
 
               <hr className="border-white/5 my-6" />
 
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <label className="block text-xs font-mono tracking-widest uppercase text-[#A89F8C]">Tu Persona</label>
+                  <label className="block text-xs font-mono tracking-widest uppercase text-muted">Tu Persona</label>
                   <button
                     onClick={() => { setEditingPersona(null); setIsPersonaModalOpen(true); }}
-                    className="p-1 bg-[#8B6F47]/10 text-[#8B6F47] hover:bg-[#8B6F47] hover:text-[#12100E] rounded-[3px] transition-colors"
+                    className="p-1 bg-primary/10 text-primary hover:bg-primary hover:text-ink rounded-[3px] transition-colors"
                     title="Crear Nueva Persona"
                   >
                     <Plus size={14} />
@@ -452,15 +463,15 @@ export default function ChatView() {
                   {personas?.map(p => (
                     <div
                       key={p.id}
-                      className={`cursor-pointer border transition-colors ${chatData.persona_id === p.id ? 'bg-[#8B6F47]/10 border-[#8B6F47]/40 text-[#E8E1D3] rounded-[3px] p-2.5 flex items-center justify-between' : 'bg-[#252019]/50 border-white/5 text-[#A89F8C] hover:text-[#E8E1D3] rounded-[3px] p-2.5 flex items-center justify-between hover:border-white/20'}`}
+                      className={`cursor-pointer border transition-colors ${chatData.persona_id === p.id ? 'bg-primary/10 border-primary/40 text-foreground rounded-[3px] p-2.5 flex items-center justify-between' : 'bg-tile/50 border-white/5 text-muted hover:text-foreground rounded-[3px] p-2.5 flex items-center justify-between hover:border-white/20'}`}
                       onClick={() => updateChat({ chatId: chatId!, data: { persona_id: p.id } })}
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full overflow-hidden bg-[#252019] border border-white/10 shrink-0">
+                        <div className="w-8 h-8 rounded-full overflow-hidden bg-tile border border-white/10 shrink-0">
                           {p.avatar_url ? (
                             <img src={p.avatar_url.startsWith('http') ? p.avatar_url : `${import.meta.env.VITE_API_URL}${p.avatar_url}`} alt={p.name} className="w-full h-full object-cover" />
                           ) : (
-                            <div className="w-full h-full flex items-center justify-center text-[#A89F8C]/30 font-display text-xs">
+                            <div className="w-full h-full flex items-center justify-center text-muted/30 font-display text-xs">
                               {p.name.charAt(0)}
                             </div>
                           )}
@@ -471,14 +482,14 @@ export default function ChatView() {
                       <div className="flex space-x-1 shrink-0">
                         <button
                           onClick={e => { e.stopPropagation(); setEditingPersona(p); setIsPersonaModalOpen(true); }}
-                          className="p-1 text-[#A89F8C] hover:text-[#A6875C] transition-colors rounded"
+                          className="p-1 text-muted hover:text-primary-hover transition-colors rounded"
                           title="Editar"
                         >
                           <Edit2 size={14} />
                         </button>
                         <button
                           onClick={e => { e.stopPropagation(); void handleDeletePersona(p.id, p.name); }}
-                          className="p-1 text-[#A89F8C] hover:text-red-400 transition-colors rounded"
+                          className="p-1 text-muted hover:text-danger transition-colors rounded"
                           title="Eliminar"
                         >
                           <Trash2 size={14} />
@@ -487,7 +498,7 @@ export default function ChatView() {
                     </div>
                   ))}
                   {personas?.length === 0 && (
-                    <p className="text-xs text-[#A89F8C] font-body">No has creado ninguna Persona.</p>
+                    <p className="text-xs text-muted font-body">No has creado ninguna Persona.</p>
                   )}
                 </div>
               </div>
@@ -497,10 +508,10 @@ export default function ChatView() {
               {/* Memories Section */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <label className="block text-xs font-mono tracking-widest uppercase text-[#A89F8C]">Memorias de la Sesión</label>
+                  <label className="block text-xs font-mono tracking-widest uppercase text-muted">Memorias de la Sesión</label>
                   <button
                     onClick={() => { setEditingMemory(null); setMemoryDefaultContent(''); setIsMemoryModalOpen(true); }}
-                    className="p-1 bg-[#8B6F47]/10 text-[#8B6F47] hover:bg-[#8B6F47] hover:text-[#12100E] rounded-[3px] transition-colors"
+                    className="p-1 bg-primary/10 text-primary hover:bg-primary hover:text-ink rounded-[3px] transition-colors"
                     title="Crear Nueva Memoria"
                   >
                     <Plus size={14} />
@@ -511,27 +522,27 @@ export default function ChatView() {
                   {memories?.map(m => (
                     <div
                       key={m.id}
-                      className="group bg-[#252019]/50 border border-white/5 text-[#E8E1D3] rounded-[3px] p-2.5 flex items-start justify-between hover:border-white/20 transition-colors"
+                      className="group bg-tile/50 border border-white/5 text-foreground rounded-[3px] p-2.5 flex items-start justify-between hover:border-white/20 transition-colors"
                     >
                       <div className="min-w-0 pr-2">
                         <div className="flex items-center gap-2 mb-1">
-                          <span className="font-mono text-[9px] uppercase tracking-widest text-[#A6875C]">Lvl {m.importance_level}</span>
-                          <span className="font-mono text-[9px] text-[#A89F8C]/60">{timeAgo(m.created_at)}</span>
+                          <span className="font-mono text-[9px] uppercase tracking-widest text-primary-hover">Lvl {m.importance_level}</span>
+                          <span className="font-mono text-[9px] text-muted/60">{timeAgo(m.created_at)}</span>
                         </div>
-                        <p className="font-body text-xs line-clamp-3 leading-relaxed text-[#A89F8C] group-hover:text-[#E8E1D3] transition-colors whitespace-pre-wrap">{m.content}</p>
+                        <p className="font-body text-xs line-clamp-3 leading-relaxed text-muted group-hover:text-foreground transition-colors whitespace-pre-wrap">{m.content}</p>
                       </div>
 
                       <div className="flex flex-col space-y-1 shrink-0">
                         <button
                           onClick={e => { e.stopPropagation(); setEditingMemory(m); setIsMemoryModalOpen(true); }}
-                          className="p-1 text-[#A89F8C] hover:text-[#A6875C] transition-colors rounded"
+                          className="p-1 text-muted hover:text-primary-hover transition-colors rounded"
                           title="Editar"
                         >
                           <Edit2 size={12} />
                         </button>
                         <button
                           onClick={e => { e.stopPropagation(); if (confirm('¿Eliminar esta memoria?')) deleteMemory.mutate(m.id); }}
-                          className="p-1 text-[#A89F8C] hover:text-red-400 transition-colors rounded"
+                          className="p-1 text-muted hover:text-danger transition-colors rounded"
                           title="Eliminar"
                         >
                           <Trash2 size={12} />
@@ -540,7 +551,7 @@ export default function ChatView() {
                     </div>
                   ))}
                   {memories?.length === 0 && (
-                    <p className="text-xs text-[#A89F8C] font-body">No hay memorias en esta sesión.</p>
+                    <p className="text-xs text-muted font-body">No hay memorias en esta sesión.</p>
                   )}
                 </div>
               </div>
@@ -557,8 +568,8 @@ export default function ChatView() {
                 return (
                   <div className="space-y-3">
                     <div className="flex items-center gap-2">
-                      <History size={12} className="text-[#A89F8C]" />
-                      <label className="text-xs font-mono tracking-widest uppercase text-[#A89F8C]">Otras Sesiones</label>
+                      <History size={12} className="text-muted" />
+                      <label className="text-xs font-mono tracking-widest uppercase text-muted">Otras Sesiones</label>
                     </div>
                     <div className="space-y-1.5">
                       {siblings.map((session, idx) => {
@@ -567,32 +578,32 @@ export default function ChatView() {
                           <div
                             key={session.id}
                             className={`group flex items-center justify-between rounded-[3px] px-3 py-2 border transition-colors ${isCurrent
-                              ? 'bg-[#8B6F47]/10 border-[#8B6F47]/30'
-                              : 'bg-[#252019]/50 border-white/5 hover:border-white/15 hover:bg-[#252019] cursor-pointer'
+                              ? 'bg-primary/10 border-primary/30'
+                              : 'bg-tile/50 border-white/5 hover:border-white/15 hover:bg-tile cursor-pointer'
                             }`}
                             onClick={() => !isCurrent && (setIsSettingsOpen(false), navigate(`/chats/${session.id}`))}
                           >
                             <div className="min-w-0">
-                              <p className={`font-body text-sm truncate ${isCurrent ? 'text-[#A6875C]' : 'text-[#E8E1D3]'}`}>
+                              <p className={`font-body text-sm truncate ${isCurrent ? 'text-primary-hover' : 'text-foreground'}`}>
                                 Sesión {siblings.length - idx}
                                 {isCurrent && (
-                                  <span className="ml-2 font-mono text-[9px] text-[#8B6F47] uppercase tracking-widest">actual</span>
+                                  <span className="ml-2 font-mono text-[9px] text-primary uppercase tracking-widest">actual</span>
                                 )}
                               </p>
-                              <p className="font-mono text-[10px] text-[#A89F8C]/60 mt-0.5">{timeAgo(session.created_at)}</p>
+                              <p className="font-mono text-[10px] text-muted/60 mt-0.5">{timeAgo(session.created_at)}</p>
                             </div>
                             <div className="flex items-center">
                               {!isCurrent && (
                                 <button
                                   onClick={e => { e.stopPropagation(); archiveChat.mutate(session.id); }}
-                                  className="p-1.5 mr-1 text-[#A89F8C]/0 group-hover:text-[#A89F8C]/50 hover:!text-[#A6875C] transition-all"
+                                  className="p-1.5 mr-1 text-muted/0 group-hover:text-muted/50 hover:!text-primary-hover transition-all"
                                   title="Archivar Sesión"
                                 >
                                   <Archive size={12} />
                                 </button>
                               )}
                               {!isCurrent && (
-                                <span className="font-mono text-[10px] text-[#A89F8C]/50 shrink-0">&rarr;</span>
+                                <span className="font-mono text-[10px] text-muted/50 shrink-0">&rarr;</span>
                               )}
                             </div>
                           </div>

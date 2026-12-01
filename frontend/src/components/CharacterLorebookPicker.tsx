@@ -61,14 +61,14 @@ export function CharacterLorebookPicker({ selected, onToggle, userId, disabled }
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen(value => !value)}
-        className="flex w-full items-center justify-between gap-3 rounded border border-white/10 bg-base px-3 py-2 text-left text-sm text-warm hover:border-bronze/60 focus-visible:outline-2 focus-visible:outline-bronze"
+        className="flex w-full items-center justify-between gap-3 rounded border border-white/10 bg-base px-3 py-2 text-left text-sm text-foreground hover:border-primary/60 focus-visible:outline-2 focus-visible:outline-primary"
       >
         Seleccionar lorebooks
         <ChevronDown size={16} aria-hidden="true" className={open ? 'rotate-180 text-muted' : 'text-muted'} />
       </button>
 
       <div id={panelId} hidden={!open} className="rounded-lg border border-white/10 bg-base p-2">
-        <div className="flex items-center gap-2 rounded border border-white/10 px-2 focus-within:border-bronze">
+        <div className="flex items-center gap-2 rounded border border-white/10 px-2 focus-within:border-primary">
           <Search size={15} aria-hidden="true" className="shrink-0 text-muted" />
           <input
             ref={searchInput}
@@ -80,7 +80,7 @@ export function CharacterLorebookPicker({ selected, onToggle, userId, disabled }
             onKeyDown={event => {
               if (event.key === 'Enter') event.preventDefault();
             }}
-            className="w-full min-w-0 bg-transparent py-2 text-sm text-warm outline-none"
+            className="w-full min-w-0 bg-transparent py-2 text-sm text-foreground outline-none"
           />
         </div>
 
@@ -101,13 +101,13 @@ export function CharacterLorebookPicker({ selected, onToggle, userId, disabled }
                     aria-pressed={isSelected}
                     disabled={disabled}
                     onClick={() => onToggle(lorebook)}
-                    className="flex w-full items-center justify-between gap-2 rounded px-3 py-2 text-left text-sm text-warm hover:bg-white/5 aria-pressed:bg-bronze/10 disabled:opacity-60"
+                    className="flex w-full items-center justify-between gap-2 rounded px-3 py-2 text-left text-sm text-foreground hover:bg-white/5 aria-pressed:bg-primary/10 disabled:opacity-60"
                   >
                     <span className="min-w-0 break-words">
                       {lorebook.name}
                       {lorebook.user_id !== userId && <span className="ml-2 text-xs text-muted">Público</span>}
                     </span>
-                    {isSelected && <Check size={16} aria-hidden="true" className="shrink-0 text-bronze" />}
+                    {isSelected && <Check size={16} aria-hidden="true" className="shrink-0 text-primary" />}
                   </button>
                 </li>
               );
@@ -120,17 +120,17 @@ export function CharacterLorebookPicker({ selected, onToggle, userId, disabled }
       {selected.length > 0 && (
         <ul aria-label="Lorebooks seleccionados" className="flex flex-wrap gap-2">
           {selected.map(lorebook => (
-            <li key={lorebook.id} className="flex max-w-full items-center gap-1.5 rounded-full border border-bronze/30 bg-bronze/10 py-1 pl-2.5 pr-1 text-xs text-warm">
+            <li key={lorebook.id} className="flex max-w-full items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 py-1 pl-2.5 pr-1 text-xs text-foreground">
               <span className="min-w-0 break-words">{lorebook.name}</span>
               {lorebook.user_id !== userId && lorebook.visibility === 'private' && (
-                <span className="text-rust">No disponible</span>
+                <span className="text-danger">No disponible</span>
               )}
               <button
                 type="button"
                 aria-label={`Quitar ${lorebook.name}`}
                 onClick={() => onToggle(lorebook)}
                 disabled={disabled}
-                className="shrink-0 rounded-full p-1 text-muted hover:bg-white/10 hover:text-warm disabled:opacity-60"
+                className="shrink-0 rounded-full p-1 text-muted hover:bg-white/10 hover:text-foreground disabled:opacity-60"
               >
                 <X size={13} aria-hidden="true" />
               </button>
