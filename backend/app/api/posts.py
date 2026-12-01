@@ -8,6 +8,7 @@ from app.core.rate_limit import limit_llm
 from app.models.user import User
 from app.models.character import Character
 from app.models.persona import Persona
+from app.models.post import Post
 from app.schemas.post_schema import (
     PostCreate, PostRead,
     PostCommentCreate, PostCommentRead,
@@ -106,15 +107,24 @@ def create_post(
     return _enrich_post(post, session, current_user.id)
 
 
+def _get_visible_post(session: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> tuple[Post, Character]:
+    """El post y su personaje, si el usuario puede verlo: los posts de un personaje
+    privado solo los ve su autor. Para los demás responde 404, como si no existiera,
+    para no revelar que hay un post detrás de ese id."""
+    post = repo.get_post(session, post_id)
+    character = session.get(Character, post.character_id) if post else None
+    if not post or not character or (character.visibility == "private" and character.user_id != user_id):
+        raise HTTPException(status_code=404, detail="Post not found")
+    return post, character
+
+
 @router.get("/posts/{post_id}", response_model=PostRead)
 def get_post(
     post_id: uuid.UUID,
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    post = repo.get_post(session, post_id)
-    if not post:
-        raise HTTPException(status_code=404, detail="Post not found")
+    post, _ = _get_visible_post(session, post_id, current_user.id)
     return _enrich_post(post, session, current_user.id)
 
 
@@ -141,9 +151,7 @@ def list_comments(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    post = repo.get_post(session, post_id)
-    if not post:
-        raise HTTPException(status_code=404, detail="Post not found")
+    _get_visible_post(session, post_id, current_user.id)
     comments = repo.get_comments_by_post(session, post_id)
     return [_enrich_comment(c, session) for c in comments]
 
@@ -155,12 +163,7 @@ def add_comment(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    post = repo.get_post(session, post_id)
-    if not post:
-        raise HTTPException(status_code=404, detail="Post not found")
-    character = session.get(Character, post.character_id)
-    if not character:
-        raise HTTPException(status_code=404, detail="Character not found")
+    post, character = _get_visible_post(session, post_id, current_user.id)
     persona = session.get(Persona, body.persona_id)
     if not persona or persona.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Persona not found or not yours")
@@ -193,6 +196,13 @@ def delete_comment(
         persona = session.get(Persona, comment.persona_id)
         if not persona or persona.user_id != current_user.id:
             raise HTTPException(status_code=403, detail="Not your comment")
+    else:
+        # Comentario de una persona ya eliminada: no tiene autor que lo reclame.
+        # Solo el autor del personaje puede retirarlo de su post.
+        post = repo.get_post(session, post_id)
+        character = session.get(Character, post.character_id) if post else None
+        if not character or character.user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Not your comment")
     repo.delete_comment(session, comment)
 
 
@@ -204,9 +214,7 @@ def like_post(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    post = repo.get_post(session, post_id)
-    if not post:
-        raise HTTPException(status_code=404, detail="Post not found")
+    _get_visible_post(session, post_id, current_user.id)
     repo.add_like(session, post_id, current_user.id)
 
 
@@ -216,7 +224,5 @@ def unlike_post(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    post = repo.get_post(session, post_id)
-    if not post:
-        raise HTTPException(status_code=404, detail="Post not found")
+    _get_visible_post(session, post_id, current_user.id)
     repo.remove_like(session, post_id, current_user.id)
