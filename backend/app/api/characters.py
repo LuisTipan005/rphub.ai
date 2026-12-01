@@ -18,10 +18,11 @@ def get_characters(
     page: Page = Depends(page_params),
     q: str | None = Query(None, max_length=100, description="Busca en nombre y descripciones"),
     mine: bool = Query(False, description="Solo los personajes del usuario"),
+    tag_id: uuid.UUID | None = Query(None, description="Solo los que tienen esta etiqueta"),
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    return character_service.get_characters(session, current_user.id, page, q=q, mine=mine)
+    return character_service.get_characters(session, current_user.id, page, q=q, mine=mine, tag_id=tag_id)
 
 @router.post("/", response_model=CharacterRead, status_code=201)
 def create_character(char_in: CharacterCreate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):

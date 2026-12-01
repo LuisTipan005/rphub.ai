@@ -1,5 +1,5 @@
 import uuid
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session
 
 from app.db.postgres import get_session
@@ -15,13 +15,16 @@ router = APIRouter(tags=["Lorebooks"])
 @router.get("/", response_model=list[LorebookRead])
 def get_lorebooks(
     include_public: bool = False,
-    q: str | None = None,
+    q: str | None = Query(None, max_length=100, description="Busca por nombre"),
+    scope: lorebook_service.LorebookScope | None = Query(
+        None, description="mine: los tuyos · linked: los tuyos que usa algún personaje · public: los públicos de todos",
+    ),
     page: Page = Depends(page_params),
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
     """Por defecto, solo los tuyos. `?include_public=true` añade los públicos de otros usuarios (para vincularlos)."""
-    return lorebook_service.get_lorebooks(session, current_user.id, page, include_public, q=q)
+    return lorebook_service.get_lorebooks(session, current_user.id, page, include_public, q=q, scope=scope)
 
 @router.post("/", response_model=LorebookRead, status_code=201)
 def create_lorebook(lb_in: LorebookCreate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):

@@ -65,10 +65,10 @@ def list_posts(
 ):
     character = session.get(Character, character_id)
     if not character:
-        raise HTTPException(status_code=404, detail="Character not found")
+        raise HTTPException(status_code=404, detail="Personaje no encontrado")
     # Visibility: if private/unlisted, only owner can see posts
     if character.visibility == "private" and character.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="No access")
+        raise HTTPException(status_code=403, detail="No tienes acceso a este personaje")
     posts_with_stats = repo.get_posts_with_stats_by_character(session, character_id, current_user.id)
     return [
         PostRead(
@@ -94,9 +94,9 @@ def create_post(
 ):
     character = session.get(Character, character_id)
     if not character:
-        raise HTTPException(status_code=404, detail="Character not found")
+        raise HTTPException(status_code=404, detail="Personaje no encontrado")
     if character.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Only the character owner can generate posts")
+        raise HTTPException(status_code=403, detail="Solo el autor del personaje puede generar publicaciones")
     post = generate_status_post(
         session=session,
         character=character,
@@ -114,7 +114,7 @@ def _get_visible_post(session: Session, post_id: uuid.UUID, user_id: uuid.UUID) 
     post = repo.get_post(session, post_id)
     character = session.get(Character, post.character_id) if post else None
     if not post or not character or (character.visibility == "private" and character.user_id != user_id):
-        raise HTTPException(status_code=404, detail="Post not found")
+        raise HTTPException(status_code=404, detail="Publicación no encontrada")
     return post, character
 
 
@@ -136,10 +136,10 @@ def delete_post(
 ):
     post = repo.get_post(session, post_id)
     if not post:
-        raise HTTPException(status_code=404, detail="Post not found")
+        raise HTTPException(status_code=404, detail="Publicación no encontrada")
     character = session.get(Character, post.character_id)
     if not character or character.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Only the character owner can delete posts")
+        raise HTTPException(status_code=403, detail="Solo el autor del personaje puede borrar publicaciones")
     repo.delete_post(session, post)
 
 
@@ -166,7 +166,7 @@ def add_comment(
     post, character = _get_visible_post(session, post_id, current_user.id)
     persona = session.get(Persona, body.persona_id)
     if not persona or persona.user_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Persona not found or not yours")
+        raise HTTPException(status_code=403, detail="Persona no encontrada")
 
     user_comment, bot_comment = create_comment_and_bot_reply(
         session=session,
@@ -189,20 +189,20 @@ def delete_comment(
 ):
     comment = repo.get_comment(session, comment_id)
     if not comment or comment.post_id != post_id:
-        raise HTTPException(status_code=404, detail="Comment not found")
+        raise HTTPException(status_code=404, detail="Comentario no encontrado")
     if comment.is_bot_reply:
-        raise HTTPException(status_code=403, detail="Cannot delete bot replies")
+        raise HTTPException(status_code=403, detail="Las respuestas del personaje no se pueden borrar")
     if comment.persona_id:
         persona = session.get(Persona, comment.persona_id)
         if not persona or persona.user_id != current_user.id:
-            raise HTTPException(status_code=403, detail="Not your comment")
+            raise HTTPException(status_code=403, detail="Solo puedes borrar tus propios comentarios")
     else:
         # Comentario de una persona ya eliminada: no tiene autor que lo reclame.
         # Solo el autor del personaje puede retirarlo de su post.
         post = repo.get_post(session, post_id)
         character = session.get(Character, post.character_id) if post else None
         if not character or character.user_id != current_user.id:
-            raise HTTPException(status_code=403, detail="Not your comment")
+            raise HTTPException(status_code=403, detail="Solo puedes borrar tus propios comentarios")
     repo.delete_comment(session, comment)
 
 

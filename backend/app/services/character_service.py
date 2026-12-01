@@ -37,6 +37,7 @@ def get_characters(
     page: Page,
     q: str | None = None,
     mine: bool = False,
+    tag_id: uuid.UUID | None = None,
 ) -> list[Character]:
     """Los públicos de todos más los del usuario (de cualquier visibilidad), o con
     `mine` solo los del usuario. `q` busca en nombre y descripciones. Más nuevos primero."""
@@ -46,6 +47,8 @@ def get_characters(
         statement = select(Character).where(
             (Character.visibility == VisibilityEnum.public) | (Character.user_id == user_id)
         )
+    if tag_id:
+        statement = statement.where(Character.tags.any(Tag.id == tag_id))
     if q and q.strip():
         pattern = like_pattern(q.strip())
         statement = statement.where(or_(

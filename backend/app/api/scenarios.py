@@ -52,7 +52,7 @@ def delete_scenario(
     session: Session = Depends(get_session)
 ):
     scenario_service.delete_scenario(session, current_user.id, scenario_id)
-    return {"message": "Scenario deleted successfully"}
+    return {"message": "Escenario eliminado"}
 
 @router.get("/{scenario_id}/lorebooks", response_model=List[LorebookRead])
 def get_scenario_lorebooks(
@@ -70,7 +70,7 @@ def link_scenario_lorebook(
     session: Session = Depends(get_session)
 ):
     scenario_service.link_lorebook(session, current_user.id, scenario_id, lorebook_id)
-    return {"message": "Lorebook linked successfully"}
+    return {"message": "Lorebook vinculado"}
 
 @router.delete("/{scenario_id}/lorebooks/{lorebook_id}")
 def unlink_scenario_lorebook(
@@ -80,4 +80,4 @@ def unlink_scenario_lorebook(
     session: Session = Depends(get_session)
 ):
     scenario_service.unlink_lorebook(session, current_user.id, scenario_id, lorebook_id)
-    return {"message": "Lorebook unlinked successfully"}
+    return {"message": "Lorebook desvinculado"}

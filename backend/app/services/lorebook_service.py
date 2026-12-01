@@ -1,7 +1,9 @@
 import uuid
+from typing import Literal
 from sqlalchemy import func
 from sqlmodel import Session, select
 from app.models.character import VisibilityEnum
+from app.models.character_lorebook import CharacterLorebook
 from app.models.lorebook import Lorebook
 from app.models.lorebook_entry import LorebookEntry
 from app.schemas.lorebook_schema import LorebookCreate, LorebookUpdate
@@ -10,17 +12,34 @@ from app.repositories import lorebook_repository, chroma_repository
 from app.core.exceptions import AppException
 from app.core.pagination import Page, like_pattern, paginate
 
+LorebookScope = Literal["mine", "linked", "public"]
+
+
 def get_lorebooks(
     session: Session,
     user_id: uuid.UUID,
     page: Page,
     include_public: bool = False,
     q: str | None = None,
+    scope: LorebookScope | None = None,
 ) -> list:
-    """Los lorebooks del usuario; con include_public, también los públicos de otros usuarios
-    (los no listados nunca aparecen en listados: solo se usan si se conoce el id).
-    Ordenados por nombre."""
-    if include_public:
+    """Listado de lorebooks, ordenado por nombre. Los no listados nunca aparecen en
+    listados: solo se usan si se conoce el id.
+
+    - sin `scope`: los del usuario; con `include_public`, también los públicos de otros
+      (es lo que usa el selector para vincular).
+    - `scope="mine"`: los del usuario.
+    - `scope="linked"`: los del usuario que usa al menos uno de sus personajes.
+    - `scope="public"`: los públicos de cualquier usuario (la pestaña "Globales").
+    """
+    if scope == "public":
+        statement = select(Lorebook).where(Lorebook.visibility == VisibilityEnum.public)
+    elif scope == "linked":
+        used_by_a_character = select(CharacterLorebook.lorebook_id).where(
+            CharacterLorebook.lorebook_id == Lorebook.id
+        ).exists()
+        statement = select(Lorebook).where(Lorebook.user_id == user_id, used_by_a_character)
+    elif include_public and scope is None:
         statement = select(Lorebook).where(
             (Lorebook.user_id == user_id) | (Lorebook.visibility == VisibilityEnum.public)
         )
@@ -96,7 +115,10 @@ def delete_lorebook(session: Session, current_user_id: uuid.UUID, lorebook_id: u
     lorebook_repository.delete_lorebook(session, lb)
 
 def get_lorebook_entries(session: Session, current_user_id: uuid.UUID, lorebook_id: uuid.UUID) -> list[LorebookEntryRead]:
-    lb = get_lorebook(session, current_user_id, lorebook_id) # Valida acceso
+    # Leer las entradas: basta con poder usar el lorebook (tuyo, o público / no listado
+    # de otro). Su contenido ya llega al prompt de quien lo vincula. Editar sigue
+    # reservado al dueño.
+    get_usable_lorebook(session, current_user_id, lorebook_id)
     entries = lorebook_repository.get_entries_by_lorebook(session, lorebook_id)
     if not entries:
         return []

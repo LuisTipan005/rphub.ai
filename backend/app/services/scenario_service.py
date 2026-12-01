@@ -10,7 +10,7 @@ from app.core.exceptions import AppException
 def get_scenario(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) -> Scenario:
     scenario = scenario_repository.get(session, scenario_id)
     if not scenario:
-        raise AppException(404, "SCENARIO_NOT_FOUND", "Scenario not found")
+        raise AppException(404, "SCENARIO_NOT_FOUND", "Escenario no encontrado")
     
     if scenario.user_id != user_id and scenario.visibility == "private":
         raise AppException(403, "FORBIDDEN", "Not authorized to access this scenario")
@@ -36,7 +36,7 @@ def create_scenario(session: Session, user_id: uuid.UUID, scenario_in: ScenarioC
 def update_scenario(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID, scenario_in: ScenarioUpdate) -> Scenario:
     scenario = get_scenario(session, user_id, scenario_id)
     if scenario.user_id != user_id:
-        raise AppException(403, "FORBIDDEN", "Only the author can edit this scenario")
+        raise AppException(403, "FORBIDDEN", "Solo el autor puede editar este escenario")
         
     update_data = scenario_in.model_dump(exclude_unset=True)
     for field, value in update_data.items():
@@ -47,7 +47,7 @@ def update_scenario(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID
 def delete_scenario(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) -> None:
     scenario = get_scenario(session, user_id, scenario_id)
     if scenario.user_id != user_id:
-        raise AppException(403, "FORBIDDEN", "Only the author can delete this scenario")
+        raise AppException(403, "FORBIDDEN", "Solo el autor puede borrar este escenario")
     scenario_repository.delete(session, scenario)
 
 def get_lorebooks(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) -> List[Lorebook]:
@@ -57,7 +57,7 @@ def get_lorebooks(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) 
 def link_lorebook(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID, lorebook_id: uuid.UUID) -> None:
     scenario = get_scenario(session, user_id, scenario_id)
     if scenario.user_id != user_id:
-        raise AppException(403, "FORBIDDEN", "Only the author can link lorebooks")
+        raise AppException(403, "FORBIDDEN", "Solo el autor puede vincular lorebooks")
         
     from app.services import lorebook_service
     lorebook_service.get_usable_lorebook(session, user_id, lorebook_id)
@@ -67,6 +67,6 @@ def link_lorebook(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID, 
 def unlink_lorebook(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID, lorebook_id: uuid.UUID) -> None:
     scenario = get_scenario(session, user_id, scenario_id)
     if scenario.user_id != user_id:
-        raise AppException(403, "FORBIDDEN", "Only the author can unlink lorebooks")
+        raise AppException(403, "FORBIDDEN", "Solo el autor puede desvincular lorebooks")
         
     scenario_repository.unlink_lorebook(session, scenario_id, lorebook_id)
