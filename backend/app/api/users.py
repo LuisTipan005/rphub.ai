@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, UploadFile, File
 from app.core.security import get_current_user
 from app.models.user import User
 from app.schemas.user_schema import UserRead, UserSettingsRead, UserSettingsUpdate, UserUsageRead, UserUpdate
-from app.core.file_utils import save_upload_file
+from app.core.file_utils import replace_owned_upload, save_upload_file
 from app.services import user_service
 from sqlmodel import Session
 from app.db.postgres import get_session
@@ -31,6 +31,9 @@ def update_me(user_update: UserUpdate, current_user: User = Depends(get_current_
 
 @router.post("/me/avatar", response_model=UserRead)
 async def upload_avatar(file: UploadFile = File(...), current_user: User = Depends(get_current_user), session: Session = Depends(get_session)):
+    old_avatar = current_user.avatar_url
     avatar_url = await save_upload_file(file, "users", current_user.id)
-    return user_service.update_user_avatar(session, current_user, avatar_url)
+    updated = user_service.update_user_avatar(session, current_user, avatar_url)
+    replace_owned_upload(old_avatar, updated.avatar_url, "users", current_user.id)
+    return updated
 

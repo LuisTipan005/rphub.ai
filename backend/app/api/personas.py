@@ -42,9 +42,12 @@ def update_persona(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
-    return persona_service.update_persona(session, current_user.id, persona_id, persona_in)
+    old_avatar = persona_service.get_persona(session, current_user.id, persona_id).avatar_url
+    updated = persona_service.update_persona(session, current_user.id, persona_id, persona_in)
+    replace_owned_upload(old_avatar, updated.avatar_url, "personas", persona_id)
+    return updated
 
-from app.core.file_utils import save_upload_file
+from app.core.file_utils import delete_owned_upload, replace_owned_upload, save_upload_file
 
 @router.post("/{persona_id}/avatar", response_model=PersonaRead)
 async def upload_avatar(
@@ -54,14 +57,16 @@ async def upload_avatar(
     current_user: User = Depends(get_current_user)
 ):
     # Verificamos que la persona exista y sea tuya ANTES de guardar el archivo en disco
-    persona_service.get_persona(session, current_user.id, persona_id)
+    old_avatar = persona_service.get_persona(session, current_user.id, persona_id).avatar_url
     
     # Guardamos el archivo físicamente
     file_url = await save_upload_file(file, "personas", persona_id)
     
     # Actualizamos la URL en la base de datos
     update_data = PersonaUpdate(avatar_url=file_url)
-    return persona_service.update_persona(session, current_user.id, persona_id, update_data)
+    updated = persona_service.update_persona(session, current_user.id, persona_id, update_data)
+    replace_owned_upload(old_avatar, updated.avatar_url, "personas", persona_id)
+    return updated
 
 @router.get("/{persona_id}/deletion-impact", response_model=PersonaDeletionImpact)
 def get_persona_deletion_impact(
@@ -78,5 +83,7 @@ def delete_persona(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
+    avatar = persona_service.get_persona(session, current_user.id, persona_id).avatar_url
     persona_service.delete_persona(session, current_user.id, persona_id)
+    delete_owned_upload(avatar, "personas", persona_id)
     return {"message": "Persona eliminada exitosamente"}

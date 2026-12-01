@@ -1,3 +1,4 @@
+import logging
 import os
 import shutil
 import uuid
@@ -9,6 +10,8 @@ from app.core.exceptions import AppException
 # Ruta base del proyecto (carpeta backend)
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 UPLOAD_DIR = BASE_DIR / "uploads"
+
+logger = logging.getLogger(__name__)
 
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
@@ -61,3 +64,35 @@ async def save_upload_file(upload_file: UploadFile, folder: str, prefix_id: uuid
         f.write(contents)
         
     return f"/uploads/{folder}/{safe_filename}"
+
+
+def delete_owned_upload(url: str | None, folder: str, owner_id: uuid.UUID) -> None:
+    """Borra del disco un archivo subido con `save_upload_file`, si pertenece a `owner_id`.
+
+    Los archivos de /uploads son públicos: si no se borran, una foto reemplazada o de
+    un personaje eliminado sigue accesible por su URL. Se llama después del commit.
+
+    Solo borra si la URL es /uploads/<folder>/<owner_id>_<...>. `avatar_url` también se
+    puede fijar con un PATCH, así que sin esta comprobación alguien podría apuntar su
+    personaje a la foto de otro usuario y borrarla al eliminar el suyo.
+    """
+    prefix = f"/uploads/{folder}/"
+    if not url or not url.startswith(prefix):
+        return  # vacía o externa (http...): no es un archivo nuestro
+    name = url[len(prefix):]
+    if not name.startswith(f"{owner_id}_") or "/" in name or "\\" in name:
+        return
+    folder_dir = (UPLOAD_DIR / folder).resolve()
+    path = (folder_dir / name).resolve()
+    if path.parent != folder_dir:
+        return
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        logger.exception("No se pudo borrar el archivo subido %s", path)
+
+
+def replace_owned_upload(old_url: str | None, new_url: str | None, folder: str, owner_id: uuid.UUID) -> None:
+    """Tras cambiar un avatar, borra el archivo anterior si ya no se usa."""
+    if old_url and old_url != new_url:
+        delete_owned_upload(old_url, folder, owner_id)
