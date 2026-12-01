@@ -34,7 +34,7 @@ export default function Layout() {
   }, []).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 10) || [];
 
   const mainNavigation = [
-    { name: 'Explore', href: '/characters', icon: Compass },
+    { name: 'Explorar', href: '/characters', icon: Compass },
     { name: 'Feed', href: '/feed', icon: Rss },
     { name: 'Misiones', href: '/scenarios', icon: Map },
     { name: 'Lorebooks', href: '/lorebooks', icon: Book },
@@ -43,8 +43,11 @@ export default function Layout() {
   return (
     <div className="flex h-screen bg-[#12100E] text-[#E8E1D3] font-body overflow-hidden">
       {/* Mobile menu button */}
-      <div className="lg:hidden absolute top-4 left-4 z-50">
+      <div className="lg:hidden fixed top-2.5 left-4 z-50">
         <button
+          type="button"
+          aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
+          aria-expanded={mobileMenuOpen}
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           className="p-2 bg-[#252019] rounded text-[#8B6F47] hover:bg-[#8B6F47]/10 transition-colors duration-200"
         >
@@ -125,6 +128,10 @@ export default function Layout() {
 
       {/* Main content pane */}
       <main className="flex-1 overflow-y-auto w-full relative z-0 bg-transparent">
+        {/* Móvil: barra superior que deja sitio al botón del menú (antes tapaba los títulos) */}
+        <div className="lg:hidden sticky top-0 z-30 flex h-16 items-center border-b border-white/5 bg-[#12100E]/90 pl-20 backdrop-blur-md">
+          <span className="font-display text-xl text-[#E8E1D3]">RPHub.ai</span>
+        </div>
         {/* Las páginas se cargan bajo demanda (React.lazy en App.tsx) */}
         <Suspense fallback={<div className="h-full flex items-center justify-center text-textWarm/60">Cargando...</div>}>
           <Outlet />

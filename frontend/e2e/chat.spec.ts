@@ -61,7 +61,7 @@ test('inicia sesión, recibe el chat por SSE y recupera la respuesta guardada', 
   await expect(page.getByText(fullReply, { exact: true })).toBeVisible();
   await expect(page.getByPlaceholder('Escribe tu mensaje...')).toBeEnabled();
 
-  await page.getByRole('link', { name: 'Explore' }).click();
+  await page.getByRole('link', { name: 'Explorar' }).click();
   await expect(page).toHaveURL(/\/characters$/);
   await page.locator(`a[href="${chatPath}"]`).click();
   await expect(page).toHaveURL(new RegExp(`${chatPath}$`));

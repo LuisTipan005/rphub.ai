@@ -11,7 +11,9 @@ import { client } from '../lib/api/client';
 import { useAuthStore } from '../store/authStore';
 import { CharacterFormModal } from '../components/CharacterFormModal';
 import { CharacterDetailModal } from '../components/CharacterDetailModal';
-import { Plus, Edit2, Trash2, User, Search, ChevronDown, Book } from 'lucide-react';
+import { Plus, Edit2, Trash2, User, Search, Book } from 'lucide-react';
+import { useTags } from '../hooks/useTags';
+import { useLorebooks } from '../hooks/useLorebooks';
 import type { CharacterRead, CharacterCreate, CharacterUpdate } from '../types/character';
 
 const getImageUrl = (url: string | null | undefined) => {
@@ -41,12 +43,16 @@ export default function Characters() {
   const [searchQuery, setSearchQuery] = useState('');
   // La búsqueda la hace el servidor: así encuentra también personajes que no están en la primera página
   const debouncedQuery = useDebouncedValue(searchQuery);
+  const [selectedTagId, setSelectedTagId] = useState<string | null>(null);
   const {
     items: filteredCharacters, isLoading, hasMore, isLoadingMore, loadMore,
-  } = useCharacters({ q: debouncedQuery });
-  const [activeCategory, setActiveCategory] = useState('#All');
+  } = useCharacters({ q: debouncedQuery, tagId: selectedTagId });
+  const isFiltering = !!debouncedQuery.trim() || !!selectedTagId;
+  const { data: tags = [] } = useTags();
+  // Lorebooks públicos de la comunidad para la sección final (se oculta si no hay)
+  const { items: publicLorebooks } = useLorebooks({ scope: 'public', pageSize: 3 });
 
-  const quickFilters = ['✨ Populares', '🌸 Anime', '🚀 Sci-Fi', '👑 Fantasía', '🎭 Drama', '🎲 Aleatorio'];
+  const scrollToCatalog = () => document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
   const handleOpenModal = (char?: CharacterRead) => {
     setEditingCharacter(char || null);
     setSaveError(undefined);
@@ -175,7 +181,7 @@ export default function Characters() {
         {/* Centered Content Over Wide Banner */}
         <div className="relative z-10 flex flex-col items-center justify-center h-full px-6 text-center animate-in zoom-in-95 duration-700 pt-8">
           <h1 className="font-display text-4xl md:text-5xl lg:text-6xl text-[#E8E1D3] font-medium tracking-wide drop-shadow-xl mb-8">
-            DISCOVER & CREATE COMPANIONS
+            DESCUBRE Y CREA PERSONAJES
           </h1>
 
           {/* Floating Pill Search Bar */}
@@ -199,34 +205,24 @@ export default function Characters() {
             </button>
           </div>
 
-          {/* Shortcut Chips */}
-          <div className="flex flex-wrap justify-center gap-2 md:gap-3 mt-4">
-            {quickFilters.map((filter) => (
-              <button
-                key={filter}
-                className="px-4 py-2 bg-[#1C1815]/60 backdrop-blur-md border border-white/5 rounded-[3px] font-mono text-[11px] md:text-xs tracking-wider text-[#A89F8C] hover:text-[#E8E1D3] hover:border-white/20 transition-all duration-200"
-              >
-                {filter}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
 
       <div className="w-full px-8 xl:px-12 py-8 space-y-16 pb-20">
 
         {/* 2. Middle Section — Horizontal Featured Row */}
-        {!isLoading && filteredCharacters && filteredCharacters.length > 0 && (
+        {/* Los más recientes; con un filtro activo sobraría: repetiría el inicio del catálogo */}
+        {!isLoading && !isFiltering && filteredCharacters.length > 0 && (
           <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500">
             <div className="flex justify-between items-end border-b border-white/5 pb-3">
-              <h2 className="text-2xl md:text-3xl font-display text-[#E8E1D3] tracking-tight">Personajes Destacados</h2>
-              <button className="text-sm font-body font-medium text-[#A6875C] hover:text-[#E8E1D3] transition-colors">
+              <h2 className="text-2xl md:text-3xl font-display text-[#E8E1D3] tracking-tight">Novedades</h2>
+              <button type="button" onClick={scrollToCatalog} className="text-sm font-body font-medium text-[#A6875C] hover:text-[#E8E1D3] transition-colors">
                 Ver todos &rarr;
               </button>
             </div>
             <div className="flex overflow-x-auto pb-6 gap-6 snap-x no-scrollbar">
               {filteredCharacters.slice(0, 8).map(char => (
-                <div key={`featured-${char.id}`} className="relative w-56 md:w-64 aspect-[3/4] snap-start shrink-0 rounded-card overflow-hidden cursor-pointer group bg-[#1C1815] border border-white/5 transition-all duration-500 hover:shadow-glow-bronze hover:border-[#8B6F47]/40 hover:-translate-y-2">
+                <div key={`featured-${char.id}`} onClick={() => setDetailCharacter(char)} className="relative w-56 md:w-64 aspect-[3/4] snap-start shrink-0 rounded-card overflow-hidden cursor-pointer group bg-[#1C1815] border border-white/5 transition-all duration-500 hover:shadow-glow-bronze hover:border-[#8B6F47]/40 hover:-translate-y-2">
                   {char.avatar_url ? (
                     <img src={getImageUrl(char.avatar_url)!} alt={char.name} className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105" />
                   ) : (
@@ -237,11 +233,13 @@ export default function Characters() {
                   <div className="absolute inset-0 bg-gradient-to-t from-[#12100E]/95 via-[#12100E]/40 to-transparent opacity-95" />
 
                   <div className="absolute inset-x-0 bottom-0 p-5 flex flex-col justify-end">
-                    <div className="flex flex-wrap gap-2 mb-2">
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-[#A6875C] bg-[#8B6F47]/10 px-2 py-1 rounded-[3px] backdrop-blur-sm border border-[#8B6F47]/20">
-                        #Destacado
-                      </span>
-                    </div>
+                    {char.tags?.[0] && (
+                      <div className="flex flex-wrap gap-2 mb-2">
+                        <span className="font-mono text-[10px] uppercase tracking-wider text-[#A6875C] bg-[#8B6F47]/10 px-2 py-1 rounded-[3px] backdrop-blur-sm border border-[#8B6F47]/20">
+                          #{char.tags[0].name}
+                        </span>
+                      </div>
+                    )}
                     <h3 className="font-display text-2xl text-[#E8E1D3] drop-shadow-lg leading-tight mb-1">{char.name}</h3>
                   </div>
                 </div>
@@ -250,34 +248,33 @@ export default function Characters() {
           </div>
         )}
 
-        {/* 3. Category & Filter Bar */}
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 sticky top-0 z-30 bg-[#12100E]/90 backdrop-blur-lg py-4 border-b border-white/5">
-          {/* Left: Tag Pills */}
-          <div className="flex overflow-x-auto gap-2 no-scrollbar w-full md:w-auto">
-            {['Todos', 'Romance', 'Fantasía', 'Misterio', 'Cyberpunk', 'K-Pop'].map(cat => (
-              <button
-                key={cat}
-                onClick={() => setActiveCategory(cat === 'Todos' ? '#All' : cat)}
-                className={`px-4 py-2 rounded-[3px] font-mono text-xs uppercase tracking-wider transition-all duration-200 whitespace-nowrap ${(activeCategory === cat) || (activeCategory === '#All' && cat === 'Todos')
-                    ? 'bg-[#8B6F47] text-[#12100E] font-semibold shadow-glow-bronze-sm'
-                    : 'bg-[#1C1815] border border-white/10 text-[#A89F8C] hover:text-[#E8E1D3] hover:border-white/20 hover:bg-[#252019]'
-                  }`}
-              >
-                {cat}
-              </button>
-            ))}
+        {/* 3. Filtro por etiqueta (las etiquetas reales de la base de datos) */}
+        {tags.length > 0 && (
+          <div className="sticky top-16 lg:top-0 z-20 bg-[#12100E]/90 backdrop-blur-lg py-4 border-b border-white/5">
+            <div role="group" aria-label="Filtrar por etiqueta" className="flex overflow-x-auto gap-2 no-scrollbar">
+              {[{ id: null, name: 'Todas' }, ...tags].map(tag => {
+                const active = selectedTagId === tag.id;
+                return (
+                  <button
+                    key={tag.id ?? 'todas'}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setSelectedTagId(tag.id)}
+                    className={`px-4 py-2 rounded-[3px] font-mono text-xs uppercase tracking-wider transition-all duration-200 whitespace-nowrap ${active
+                        ? 'bg-[#8B6F47] text-[#12100E] font-semibold shadow-glow-bronze-sm'
+                        : 'bg-[#1C1815] border border-white/10 text-[#A89F8C] hover:text-[#E8E1D3] hover:border-white/20 hover:bg-[#252019]'
+                      }`}
+                  >
+                    {tag.name}
+                  </button>
+                );
+              })}
+            </div>
           </div>
+        )}
 
-          {/* Right: Order Dropdown */}
-          <div className="flex gap-2 shrink-0">
-            <button className="flex items-center gap-2 px-4 py-2 bg-[#1C1815] border border-white/10 rounded-[3px] font-body text-sm font-medium text-[#E8E1D3] hover:bg-[#252019] transition-colors">
-              Más Populares <ChevronDown size={14} className="text-[#A89F8C]" />
-            </button>
-          </div>
-        </div>
-
-        {/* 4. Main Character Grid ("Explorar Todos los Personajes") */}
-        <div>
+                {/* 4. Main Character Grid ("Explorar Todos los Personajes") */}
+        <div id="catalogo" className="scroll-mt-24">
           <h2 className="text-xl font-display text-[#E8E1D3] tracking-tight mb-6 hidden md:block">Explorar Catálogo</h2>
 
           {isLoading ? (
@@ -288,7 +285,9 @@ export default function Characters() {
             </div>
           ) : filteredCharacters?.length === 0 ? (
             <div className="bg-[#1C1815]/30 p-16 rounded-card border border-white/5 text-center max-w-lg mx-auto">
-              <p className="text-[#A89F8C] font-body">No se encontraron personajes.</p>
+              <p className="text-[#A89F8C] font-body">
+                {isFiltering ? 'Ningún personaje coincide con la búsqueda o la etiqueta.' : 'Todavía no hay personajes. Crea el primero.'}
+              </p>
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
@@ -312,11 +311,13 @@ export default function Characters() {
 
                     {/* Content Overlay */}
                     <div className="absolute inset-0 bg-gradient-to-t from-[#12100E] via-[#12100E]/50 to-transparent flex flex-col justify-end p-4">
-                      <div className="flex flex-wrap gap-2 mb-2">
-                        <span className="font-mono text-[9px] uppercase tracking-wider text-[#A89F8C] bg-[#12100E]/80 px-1.5 py-0.5 rounded-[3px] border border-white/10">
-                          {activeCategory === '#All' ? '#Original' : activeCategory}
-                        </span>
-                      </div>
+                      {char.tags?.[0] && (
+                        <div className="flex flex-wrap gap-2 mb-2">
+                          <span className="font-mono text-[9px] uppercase tracking-wider text-[#A89F8C] bg-[#12100E]/80 px-1.5 py-0.5 rounded-[3px] border border-white/10">
+                            #{char.tags[0].name}
+                          </span>
+                        </div>
+                      )}
                       <h3 className="font-display text-lg text-[#E8E1D3] leading-tight mb-1 drop-shadow-md">{char.name}</h3>
                       <p className="font-body text-[13px] text-[#A89F8C] line-clamp-2 drop-shadow-sm">
                         {char.short_description || 'Perfil clasificado.'}
@@ -360,32 +361,38 @@ export default function Characters() {
           <LoadMoreButton hasMore={hasMore} isLoading={isLoadingMore} onClick={loadMore} className="mt-8" />
         </div>
 
-        {/* 5. Mundos & Lorebooks Destacados */}
-        <div className="pt-8">
-          <div className="flex justify-between items-end border-b border-white/5 pb-3 mb-6">
-            <h2 className="text-xl font-display text-[#E8E1D3] tracking-tight">Mundos & Lorebooks Destacados</h2>
-            <button onClick={() => navigate('/lorebooks')} className="text-sm font-body font-medium text-[#A6875C] hover:text-[#E8E1D3] transition-colors">
-              Explorar Lorebooks &rarr;
-            </button>
+        {/* 5. Lorebooks públicos de la comunidad (sección oculta si no hay ninguno) */}
+        {publicLorebooks.length > 0 && (
+          <div className="pt-8">
+            <div className="flex justify-between items-end border-b border-white/5 pb-3 mb-6">
+              <h2 className="text-xl font-display text-[#E8E1D3] tracking-tight">Mundos & Lorebooks de la comunidad</h2>
+              <button type="button" onClick={() => navigate('/lorebooks?tab=public')} className="text-sm font-body font-medium text-[#A6875C] hover:text-[#E8E1D3] transition-colors">
+                Explorar Lorebooks &rarr;
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {publicLorebooks.map(lore => (
+                <button
+                  key={lore.id}
+                  type="button"
+                  onClick={() => navigate(`/lorebooks?tab=public&open=${lore.id}`)}
+                  className="group relative text-left bg-[#1C1815]/80 backdrop-blur-md border border-white/5 rounded-[4px] p-5 transition-all duration-300 hover:border-[#8B6F47]/40 hover:-translate-y-1 hover:shadow-glow-bronze flex items-start gap-4"
+                >
+                  <div className="w-12 h-12 rounded-[3px] bg-[#252019] flex items-center justify-center shrink-0 border border-white/5 text-[#A6875C] group-hover:bg-[#8B6F47]/10 transition-colors">
+                    <Book size={20} aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-display text-lg text-[#E8E1D3] mb-1 truncate group-hover:text-[#A6875C] transition-colors">{lore.name}</h3>
+                    <p className="font-body text-sm text-[#A89F8C] line-clamp-2">{lore.description || 'Sin descripción.'}</p>
+                    <p className="mt-2 font-mono text-[10px] uppercase tracking-wider text-[#A89F8C]/70">
+                      {lore.entries_count} {lore.entries_count === 1 ? 'entrada' : 'entradas'}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {[
-              { title: "Neo-Veridia 2088", desc: "Reglas de ciberespacio, megacorporaciones y aumentos neuronales." },
-              { title: "Reino de Eldoria", desc: "Sistema de magia elemental, bestiario y gremios de aventureros." },
-              { title: "Academia Secreta", desc: "Facciones estudiantiles, horarios de clases y misterios ocultos." }
-            ].map(lore => (
-              <div key={lore.title} className="group relative bg-[#1C1815]/80 backdrop-blur-md border border-white/5 rounded-[4px] p-5 cursor-pointer transition-all duration-300 hover:border-[#8B6F47]/40 hover:-translate-y-1 hover:shadow-glow-bronze flex items-start gap-4">
-                <div className="w-12 h-12 rounded-[3px] bg-[#252019] flex items-center justify-center shrink-0 border border-white/5 text-[#A6875C] group-hover:bg-[#8B6F47]/10 transition-colors">
-                  <Book size={20} />
-                </div>
-                <div>
-                  <h3 className="font-display text-lg text-[#E8E1D3] mb-1 group-hover:text-[#A6875C] transition-colors">{lore.title}</h3>
-                  <p className="font-body text-sm text-[#A89F8C] line-clamp-2">{lore.desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        )}
       </div>
 
       <CharacterFormModal

@@ -2395,6 +2395,8 @@ export interface operations {
                 q?: string | null;
                 /** @description Solo los personajes del usuario */
                 mine?: boolean;
+                /** @description Solo los que tienen esta etiqueta */
+                tag_id?: string | null;
                 /** @description Elementos por página */
                 limit?: number;
                 /** @description Elementos a saltar */
@@ -2741,7 +2743,10 @@ export interface operations {
         parameters: {
             query?: {
                 include_public?: boolean;
+                /** @description Busca por nombre */
                 q?: string | null;
+                /** @description mine: los tuyos · linked: los tuyos que usa algún personaje · public: los públicos de todos */
+                scope?: ("mine" | "linked" | "public") | null;
                 /** @description Elementos por página */
                 limit?: number;
                 /** @description Elementos a saltar */

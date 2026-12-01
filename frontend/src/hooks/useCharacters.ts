@@ -7,11 +7,16 @@ import { usePaginatedList } from "./usePaginatedList";
  * Personajes visibles (públicos + los tuyos), más nuevos primero y paginados.
  * `q` busca en nombre y descripciones en el servidor; `mine` deja solo los tuyos.
  */
-export const useCharacters = ({ q, mine, enabled }: { q?: string; mine?: boolean; enabled?: boolean } = {}) =>
+export const useCharacters = ({ q, mine, tagId, enabled }: {
+  q?: string;
+  mine?: boolean;
+  tagId?: string | null;
+  enabled?: boolean;
+} = {}) =>
   usePaginatedList<CharacterRead>(
     ["characters", "list"],
     "/characters/",
-    { q: q?.trim() || undefined, mine: mine || undefined },
+    { q: q?.trim() || undefined, mine: mine || undefined, tag_id: tagId || undefined },
     { enabled, staleTime: 5 * 60 * 1000 },
   );
 
