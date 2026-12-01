@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import type { ScenarioRead, ScenarioCreate } from '../types/scenario';
+import type { LorebookRead } from '../types/lorebook';
+import { useScenario } from '../hooks/useScenarios';
+import { useAuthStore } from '../store/authStore';
+import { CharacterLorebookPicker } from './CharacterLorebookPicker';
 
 interface ScenarioFormModalProps {
   isOpen: boolean;
@@ -17,6 +21,20 @@ export function ScenarioFormModal({ isOpen, onClose, onSubmit, scenario, isPendi
     opening_scenario: '',
     visibility: 'private' as 'private' | 'unlisted' | 'public',
   });
+
+  // Lorebooks de la misión: se vinculan a cada partida nueva (solo al editar: hace falta el id)
+  const currentUserId = useAuthStore(state => state.user?.id);
+  const { lorebooks: linkedLorebooks, linkLorebook, unlinkLorebook } = useScenario(isOpen && scenario ? scenario.id : '');
+  const [isLinking, setIsLinking] = useState(false);
+  const toggleLorebook = async (lorebook: LorebookRead) => {
+    setIsLinking(true);
+    try {
+      if (linkedLorebooks.some(lb => lb.id === lorebook.id)) await unlinkLorebook(lorebook.id);
+      else await linkLorebook(lorebook.id);
+    } finally {
+      setIsLinking(false);
+    }
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -114,6 +132,25 @@ export function ScenarioFormModal({ isOpen, onClose, onSubmit, scenario, isPendi
                 <option value="unlisted">Oculto (Con enlace)</option>
                 <option value="public">Público</option>
               </select>
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-xs font-mono tracking-widest uppercase text-muted">Lorebooks de la misión</span>
+              {scenario ? (
+                <>
+                  <CharacterLorebookPicker
+                    selected={linkedLorebooks}
+                    onToggle={toggleLorebook}
+                    userId={currentUserId}
+                    disabled={isLinking}
+                  />
+                  <p className="text-[11px] text-muted">
+                    Información del mundo para las partidas nuevas de esta misión. Los lorebooks del personaje no se usan en las misiones.
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-muted">Guarda la misión para poder vincularle lorebooks.</p>
+              )}
             </div>
           </form>
         </div>

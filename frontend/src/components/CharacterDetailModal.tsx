@@ -16,7 +16,6 @@ import {
 import { useAuthStore } from "../store/authStore";
 import { usePersonas } from "../hooks/usePersonas";
 import { useChats } from "../hooks/useChats";
-import { useScenarios } from "../hooks/useScenarios";
 
 // ─────────────────────────────────────────────
 // Helpers
@@ -324,7 +323,8 @@ interface CharacterDetailModalProps {
   activePersona?: PersonaRead | null;
   onClose: () => void;
   onStartChat: (characterId: string) => void;
-  onNewChat: (characterId: string, scenarioId?: string) => void;
+  /** Chat normal nuevo. Las misiones se juegan desde la página de Misiones. */
+  onNewChat: (characterId: string) => void;
 }
 
 export function CharacterDetailModal({
@@ -348,8 +348,6 @@ export function CharacterDetailModal({
   });
   const currentChat = chats[0];
   
-  const { scenarios } = useScenarios();
-  const [selectedScenarioId, setSelectedScenarioId] = useState<string>("");
 
   return (
     <div
@@ -535,20 +533,6 @@ export function CharacterDetailModal({
 
             {/* Actions */}
             <div className="space-y-3 pt-4 border-t border-white/5">
-              <div className="flex flex-col gap-2">
-                <label className="text-xs text-muted uppercase tracking-wider font-mono">Misión / Escenario (Opcional)</label>
-                <select 
-                  value={selectedScenarioId}
-                  onChange={(e) => setSelectedScenarioId(e.target.value)}
-                  className="bg-base border border-white/10 rounded-[3px] px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
-                >
-                  <option value="">Sin misión (Free Roam)</option>
-                  {scenarios.map((s: any) => (
-                    <option key={s.id} value={s.id}>{s.name}</option>
-                  ))}
-                </select>
-              </div>
-
               <div className="space-y-2 pt-2">
                 <button
                   onClick={() => { onClose(); onStartChat(character.id); }}
@@ -557,7 +541,7 @@ export function CharacterDetailModal({
                   Continuar Chat
                 </button>
                 <button
-                  onClick={() => { onClose(); onNewChat(character.id, selectedScenarioId || undefined); }}
+                  onClick={() => { onClose(); onNewChat(character.id); }}
                   className="w-full py-2 px-4 rounded-[3px] font-body text-sm font-medium border border-white/10 text-foreground hover:bg-white/5 hover:border-white/20 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2"
                 >
                   <Plus size={14} />

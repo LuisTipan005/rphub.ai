@@ -5,6 +5,8 @@ import {
   useActivateVariant, useUpdateMessage, useChats, useArchiveChat, usePinMessage,
 } from '../hooks/useChats';
 import { useCharacter } from '../hooks/useCharacters';
+import { useScenario } from '../hooks/useScenarios';
+import { useCompleteMission } from '../hooks/useMissions';
 import { usePersonas, useCreatePersona, useUpdatePersona, useDeletePersona, useUploadPersonaAvatar } from '../hooks/usePersonas';
 import { confirmPersonaDeletion } from '../lib/deletionConfirm';
 import { useMemories, useCreateMemory, useUpdateMemory, useDeleteMemory } from '../hooks/useMemories';
@@ -18,7 +20,7 @@ import { ChatInput } from '../components/ChatInput';
 import { MessageBubble } from '../components/MessageBubble';
 import { StreamingMessageBubble } from '../components/StreamingMessageBubble';
 import type { MemoryRead } from '../types/memory';
-import { Settings, X, Plus, History, Archive, AlertCircle } from 'lucide-react';
+import { Settings, X, Plus, History, Archive, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Edit2, Trash2 } from 'lucide-react';
 
 function timeAgo(dateStr: string): string {
@@ -107,8 +109,16 @@ function ChatSession({ chatId }: { chatId: string }) {
   const [editingPersona, setEditingPersona] = useState<PersonaRead | null>(null);
 
   // Objective state
-  const [isEditingObjective, setIsEditingObjective] = useState(false);
-  const [objectiveInput, setObjectiveInput] = useState('');
+  // Misiones: una partida tiene scenario_id; completada, es de solo lectura
+  const isMission = !!chatData?.scenario_id;
+  const isMissionCompleted = chatData?.mission_status === 'completed';
+  const { scenario: missionScenario } = useScenario(chatData?.scenario_id ?? '');
+  const completeMission = useCompleteMission(chatId!);
+  const handleCompleteMission = () => {
+    if (window.confirm('¿Terminar la misión?\n\nLa partida quedará guardada como completada y ya no se podrá seguir jugando.')) {
+      completeMission.mutate(undefined, { onError: () => setChatError('No se pudo terminar la misión. Inténtalo de nuevo.') });
+    }
+  };
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -249,52 +259,30 @@ function ChatSession({ chatId }: { chatId: string }) {
         </div>
       </div>
 
-      {/* Objective Panel */}
-      {chatData?.current_objective && (
+      {/* Panel de misión (solo en partidas) */}
+      {isMission && (
         <div className="bg-danger/5 border-b border-danger/10 p-3 z-10 w-full shrink-0">
-          <div className="max-w-7xl mx-auto px-4">
-            <div className="flex justify-between items-center text-sm">
-              <div className="flex items-center gap-2 text-danger flex-1 mr-4">
-                <span className="font-bold tracking-wider uppercase whitespace-nowrap">Misión:</span>
-                {!isEditingObjective && <span className="text-foreground/80 font-body truncate">{chatData.current_objective}</span>}
-              </div>
-              {!isEditingObjective && (
-                <div className="flex space-x-2 shrink-0">
-                  <button
-                    onClick={() => { setObjectiveInput(chatData.current_objective || ''); setIsEditingObjective(true); }}
-                    className="text-muted hover:text-primary text-xs border border-white/10 rounded px-2 py-1 transition-colors"
-                  >
-                    Editar
-                  </button>
-                  <button
-                    onClick={() => updateChat({ chatId: chatId!, data: { current_objective: '' } })}
-                    className="text-danger hover:text-danger-hover border border-danger/30 hover:bg-danger/10 text-xs rounded px-2 py-1 transition-colors"
-                  >
-                    Descartar
-                  </button>
-                </div>
-              )}
+          <div className="max-w-7xl mx-auto px-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <div className="flex min-w-0 flex-1 items-center gap-2 text-danger">
+              <span className="font-bold tracking-wider uppercase whitespace-nowrap">
+                {missionScenario?.name ? `Misión · ${missionScenario.name}` : 'Misión'}
+              </span>
+              <span className="text-foreground/80 font-body truncate">{chatData?.current_objective}</span>
             </div>
-            {isEditingObjective && (
-              <div className="mt-2 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={objectiveInput}
-                  onChange={e => setObjectiveInput(e.target.value)}
-                  className="flex-1 bg-surface border border-white/10 rounded px-2 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                  placeholder="Nuevo objetivo..."
-                  autoFocus
-                />
-                <button
-                  onClick={() => { updateChat({ chatId: chatId!, data: { current_objective: objectiveInput } }); setIsEditingObjective(false); }}
-                  className="bg-primary/20 text-primary hover:bg-primary hover:text-ink px-3 py-1.5 rounded text-sm transition-colors"
-                >
-                  Guardar
-                </button>
-                <button onClick={() => setIsEditingObjective(false)} className="text-muted hover:text-foreground px-3 py-1.5 rounded text-sm">
-                  Cancelar
-                </button>
-              </div>
+            {isMissionCompleted ? (
+              <span className="inline-flex items-center gap-1.5 text-success text-xs font-medium shrink-0">
+                <CheckCircle2 size={14} aria-hidden="true" />
+                Completada{chatData?.mission_completed_at ? ` el ${new Date(chatData.mission_completed_at).toLocaleDateString('es')}` : ''}
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={handleCompleteMission}
+                disabled={completeMission.isPending || isGenerating}
+                className="shrink-0 rounded border border-success/40 px-3 py-1 text-xs font-medium text-success transition-colors hover:bg-success/10 disabled:opacity-50"
+              >
+                {completeMission.isPending ? 'Terminando…' : 'Terminar misión'}
+              </button>
             )}
           </div>
         </div>
@@ -340,6 +328,7 @@ function ChatSession({ chatId }: { chatId: string }) {
               onSwipeEnd={() => setIsStreaming(false)}
               onRefetch={refetch}
               onError={setChatError}
+              readOnly={isMissionCompleted}
             />
           ))}
 
@@ -375,7 +364,16 @@ function ChatSession({ chatId }: { chatId: string }) {
       )}
 
       {/* Input Area */}
-      <ChatInput onSend={handleSendText} isStreaming={isGenerating} value={draft} onChange={setDraft} />
+      {isMissionCompleted ? (
+        <div className="shrink-0 border-t border-white/5 bg-surface/60 px-6 py-4 text-center text-sm text-muted">
+          Misión terminada. La partida queda guardada para leerla cuando quieras.{' '}
+          <button type="button" onClick={() => navigate('/scenarios')} className="text-primary-hover underline underline-offset-4 hover:text-foreground">
+            Volver a Misiones
+          </button>
+        </div>
+      ) : (
+        <ChatInput onSend={handleSendText} isStreaming={isGenerating} value={draft} onChange={setDraft} />
+      )}
 
       {/* Settings Drawer Backdrop */}
       <div
@@ -558,8 +556,8 @@ function ChatSession({ chatId }: { chatId: string }) {
 
               <hr className="border-white/5 my-2" />
 
-              {/* Chat History Section */}
-              {(() => {
+              {/* Chat History Section (solo chats normales: una partida de misión va aparte) */}
+              {!isMission && (() => {
                 // El backend ya los filtra por personaje, sin archivados y más recientes primero
                 const siblings = siblingChats;
 

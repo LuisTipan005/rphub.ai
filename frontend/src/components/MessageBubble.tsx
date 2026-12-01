@@ -50,6 +50,8 @@ interface MessageBubbleProps {
   onRefetch: () => void;
   /** Mensaje para el usuario si el swipe falla (p. ej. 429 por rate limiting). */
   onError?: (message: string) => void;
+  /** Partida de misión terminada: sin acciones (editar, regenerar, borrar, fijar...). */
+  readOnly?: boolean;
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -73,6 +75,7 @@ export const MessageBubble = memo(function MessageBubble({
   onSwipeEnd,
   onError,
   onRefetch,
+  readOnly = false,
 }: MessageBubbleProps) {
   // Swipe state lives HERE, isolated from ChatView
   const [isSwiping, setIsSwiping] = useState(false);         // slide-out CSS animation
@@ -203,8 +206,8 @@ export const MessageBubble = memo(function MessageBubble({
           </span>
         </div>
 
-        {/* Hover Actions */}
-        <div className="flex space-x-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+        {/* Hover Actions (no en una partida terminada) */}
+        {!readOnly && <div className="flex space-x-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
           <button
             onClick={() => onPin(msg.id, !msg.is_pinned)}
             className={`p-1 rounded ${msg.is_pinned ? 'text-primary bg-primary/10' : 'text-muted hover:text-primary-hover hover:bg-white/5'}`}
@@ -243,7 +246,7 @@ export const MessageBubble = memo(function MessageBubble({
           >
             <Trash2 size={14} />
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* Content area */}
@@ -289,7 +292,7 @@ export const MessageBubble = memo(function MessageBubble({
           {activeVariant?.status === 'pending' && (
             <p role="status" className="text-sm text-muted">Generando respuesta…</p>
           )}
-          {activeVariant?.status === 'failed' && (
+          {activeVariant?.status === 'failed' && !readOnly && (
             <button
               type="button"
               disabled={isAnyStreaming}
@@ -300,7 +303,7 @@ export const MessageBubble = memo(function MessageBubble({
             </button>
           )}
 
-          {msg.role === 'assistant' && totalVariants > 1 && (
+          {msg.role === 'assistant' && totalVariants > 1 && !readOnly && (
             <div className="flex items-center gap-3 mt-4 text-xs font-mono text-muted/60 opacity-0 group-hover:opacity-100 transition-opacity">
               <button
                 disabled={activeIndex === 0}

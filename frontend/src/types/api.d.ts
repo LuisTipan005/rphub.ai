@@ -863,6 +863,26 @@ export interface paths {
         patch: operations["update_scenario_api_scenarios__scenario_id__patch"];
         trace?: never;
     };
+    "/api/scenarios/{scenario_id}/deletion-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Scenario Deletion Impact
+         * @description Cuántas partidas se borrarán con la misión. Solo para su autor.
+         */
+        get: operations["get_scenario_deletion_impact_api_scenarios__scenario_id__deletion_impact_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scenarios/{scenario_id}/lorebooks": {
         parameters: {
             query?: never;
@@ -893,6 +913,50 @@ export interface paths {
         post: operations["link_scenario_lorebook_api_scenarios__scenario_id__lorebooks__lorebook_id__post"];
         /** Unlink Scenario Lorebook */
         delete: operations["unlink_scenario_lorebook_api_scenarios__scenario_id__lorebooks__lorebook_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/missions/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs
+         * @description Tus partidas de misiones, más recientes primero.
+         */
+        get: operations["list_runs_api_missions_runs_get"];
+        put?: never;
+        /**
+         * Start Or Resume Run
+         * @description Empieza una partida, o retoma la que ya está en curso con esa misión y ese personaje.
+         */
+        post: operations["start_or_resume_run_api_missions_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/missions/runs/{chat_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Run
+         * @description El usuario da la misión por terminada: la partida queda en solo lectura.
+         */
+        post: operations["complete_run_api_missions_runs__chat_id__complete_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1131,6 +1195,10 @@ export interface components {
             scenario_id?: string | null;
             /** Current Objective */
             current_objective?: string | null;
+            /** Mission Status */
+            mission_status?: string | null;
+            /** Mission Completed At */
+            mission_completed_at?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -1385,6 +1453,81 @@ export interface components {
              */
             created_at: string;
         };
+        /** MissionRunCreate */
+        MissionRunCreate: {
+            /**
+             * Scenario Id
+             * Format: uuid
+             */
+            scenario_id: string;
+            /**
+             * Character Id
+             * Format: uuid
+             */
+            character_id: string;
+            /**
+             * Persona Id
+             * Format: uuid
+             */
+            persona_id: string;
+            /**
+             * Model
+             * @default deepseek/deepseek-chat
+             */
+            model: string;
+            /**
+             * Temperature
+             * @default 1
+             */
+            temperature: number;
+        };
+        /**
+         * MissionRunRead
+         * @description Una partida, con lo necesario para listarla sin más peticiones.
+         */
+        MissionRunRead: {
+            /**
+             * Chat Id
+             * Format: uuid
+             */
+            chat_id: string;
+            /**
+             * Scenario Id
+             * Format: uuid
+             */
+            scenario_id: string;
+            /** Scenario Name */
+            scenario_name: string;
+            /** Objective */
+            objective?: string | null;
+            /**
+             * Character Id
+             * Format: uuid
+             */
+            character_id: string;
+            /** Character Name */
+            character_name: string;
+            /** Character Avatar Url */
+            character_avatar_url?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "in_progress" | "completed";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Completed At */
+            completed_at?: string | null;
+        };
+        /** MissionRunStart */
+        MissionRunStart: {
+            chat: components["schemas"]["ChatRead"];
+            /** Resumed */
+            resumed: boolean;
+        };
         /**
          * ModelTier
          * @enum {string}
@@ -1573,11 +1716,18 @@ export interface components {
             opening_scenario: string;
             /** Objective */
             objective?: string | null;
-            /**
-             * Visibility
-             * @default private
-             */
-            visibility: string;
+            /** @default private */
+            visibility: components["schemas"]["VisibilityEnum"];
+        };
+        /**
+         * ScenarioDeletionImpact
+         * @description Partidas que se borrarán con la misión. Lo muestra el diálogo de confirmación.
+         */
+        ScenarioDeletionImpact: {
+            /** Own Runs */
+            own_runs: number;
+            /** Other Users Runs */
+            other_users_runs: number;
         };
         /** ScenarioRead */
         ScenarioRead: {
@@ -1589,11 +1739,8 @@ export interface components {
             opening_scenario: string;
             /** Objective */
             objective?: string | null;
-            /**
-             * Visibility
-             * @default private
-             */
-            visibility: string;
+            /** @default private */
+            visibility: components["schemas"]["VisibilityEnum"];
             /**
              * Id
              * Format: uuid
@@ -1630,8 +1777,7 @@ export interface components {
             opening_scenario?: string | null;
             /** Objective */
             objective?: string | null;
-            /** Visibility */
-            visibility?: string | null;
+            visibility?: components["schemas"]["VisibilityEnum"] | null;
         };
         /** SessionRead */
         SessionRead: {
@@ -4112,8 +4258,10 @@ export interface operations {
     get_scenarios_api_scenarios__get: {
         parameters: {
             query?: {
-                skip?: number;
+                /** @description Elementos por página */
                 limit?: number;
+                /** @description Elementos a saltar */
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -4271,6 +4419,37 @@ export interface operations {
             };
         };
     };
+    get_scenario_deletion_impact_api_scenarios__scenario_id__deletion_impact_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scenario_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioDeletionImpact"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_scenario_lorebooks_api_scenarios__scenario_id__lorebooks_get: {
         parameters: {
             query?: never;
@@ -4353,6 +4532,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_api_missions_runs_get: {
+        parameters: {
+            query?: {
+                /** @description in_progress o completed */
+                status?: ("in_progress" | "completed") | null;
+                scenario_id?: string | null;
+                character_id?: string | null;
+                /** @description Elementos por página */
+                limit?: number;
+                /** @description Elementos a saltar */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissionRunRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_or_resume_run_api_missions_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MissionRunCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissionRunStart"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_run_api_missions_runs__chat_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatRead"];
                 };
             };
             /** @description Validation Error */

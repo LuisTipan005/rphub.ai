@@ -2,18 +2,13 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { client as api } from "../lib/api/client";
 import type { ScenarioRead, ScenarioCreate, ScenarioUpdate } from "../types/scenario";
 import type { LorebookRead } from "../types/lorebook";
+import { usePaginatedList } from "./usePaginatedList";
 
 export function useScenarios() {
   const queryClient = useQueryClient();
 
-  const scenariosQuery = useQuery({
-    queryKey: ["scenarios"],
-    queryFn: async () => {
-      const { data } = await api.get<ScenarioRead[]>("/scenarios/");
-      return data;
-    },
-    staleTime: 5 * 60 * 1000,
-  });
+  // Las tuyas y las públicas, más nuevas primero (paginado: antes solo se veían 20)
+  const list = usePaginatedList<ScenarioRead>(["scenarios", "list"], "/scenarios/", {}, { staleTime: 5 * 60 * 1000 });
 
   const createScenarioMutation = useMutation({
     mutationFn: async (scenario: ScenarioCreate) => {
@@ -41,13 +36,18 @@ export function useScenarios() {
       await api.delete(`/scenarios/${id}`);
     },
     onSuccess: () => {
+      // Borrar una misión borra también sus partidas
       queryClient.invalidateQueries({ queryKey: ["scenarios"] });
+      queryClient.invalidateQueries({ queryKey: ["missions"] });
     },
   });
 
   return {
-    scenarios: scenariosQuery.data ?? [],
-    isLoading: scenariosQuery.isLoading,
+    scenarios: list.items,
+    isLoading: list.isLoading,
+    hasMore: list.hasMore,
+    isLoadingMore: list.isLoadingMore,
+    loadMore: list.loadMore,
     createScenario: createScenarioMutation.mutateAsync,
     isCreating: createScenarioMutation.isPending,
     updateScenario: updateScenarioMutation.mutateAsync,

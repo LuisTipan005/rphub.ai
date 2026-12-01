@@ -138,7 +138,7 @@ export default function Characters() {
     }
   };
 
-  const handleNewChat = async (characterId: string, scenarioId?: string) => {
+  const handleNewChat = async (characterId: string) => {
     try {
       const personasRes = await client.get('/personas/');
       const personasList = personasRes.data;
@@ -154,8 +154,7 @@ export default function Characters() {
         character_id: characterId,
         persona_id: personaId,
         model: 'deepseek/deepseek-chat',
-        temperature: 1.0,
-        scenario_id: scenarioId
+        temperature: 1.0
       });
       navigate(`/chats/${newChat.id}`);
     } catch (error) {

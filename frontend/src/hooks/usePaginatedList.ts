@@ -7,10 +7,12 @@ export const PAGE_SIZE = 50;
 
 type Params = Record<string, string | number | boolean | undefined>;
 
-interface Options {
+interface Options<T> {
   enabled?: boolean;
   staleTime?: number;
   pageSize?: number;
+  /** Identificador de cada elemento, para descartar duplicados. Por defecto, `id`. */
+  getKey?: (item: T) => string;
 }
 
 export interface PaginatedList<T> {
@@ -29,11 +31,11 @@ export interface PaginatedList<T> {
  * ejemplo `["characters"]`) refresca todos los listados de ese recurso.
  * Los parámetros `undefined` no se envían.
  */
-export function usePaginatedList<T extends { id: string }>(
+export function usePaginatedList<T>(
   queryKey: QueryKey,
   url: string,
   params: Params = {},
-  { enabled, staleTime, pageSize = PAGE_SIZE }: Options = {},
+  { enabled, staleTime, pageSize = PAGE_SIZE, getKey = (item) => (item as { id: string }).id }: Options<T> = {},
 ): PaginatedList<T> {
   const query = useInfiniteQuery({
     queryKey: [...queryKey, params, pageSize],
@@ -54,10 +56,13 @@ export function usePaginatedList<T extends { id: string }>(
   const items = useMemo(() => {
     const seen = new Set<string>();
     return (query.data?.pages.flat() ?? []).filter((item) => {
-      if (seen.has(item.id)) return false;
-      seen.add(item.id);
+      const key = getKey(item);
+      if (seen.has(key)) return false;
+      seen.add(key);
       return true;
     });
+    // getKey suele ser una función nueva en cada render; el resultado solo depende de los datos
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query.data]);
 
   return {

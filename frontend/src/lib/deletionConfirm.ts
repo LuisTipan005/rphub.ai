@@ -57,3 +57,25 @@ export async function confirmPersonaDeletion(id: string, name: string): Promise<
     );
   }
 }
+
+type ScenarioDeletionImpact = components["schemas"]["ScenarioDeletionImpact"];
+
+export function scenarioDeletionMessage(name: string, impact: ScenarioDeletionImpact): string {
+  const consequences: string[] = [];
+  if (impact.own_runs > 0) consequences.push(plural(impact.own_runs, "partida tuya", "partidas tuyas"));
+  if (impact.other_users_runs > 0) {
+    consequences.push(plural(impact.other_users_runs, "partida de otro usuario", "partidas de otros usuarios"));
+  }
+  return buildMessage(`¿Eliminar la misión «${name}»?`, consequences);
+}
+
+export async function confirmScenarioDeletion(id: string, name: string): Promise<boolean> {
+  try {
+    const { data } = await client.get<ScenarioDeletionImpact>(`/scenarios/${id}/deletion-impact`);
+    return window.confirm(scenarioDeletionMessage(name, data));
+  } catch {
+    return window.confirm(
+      `¿Eliminar la misión «${name}»?\n\nSe borrarán también todas sus partidas, incluidas las de otros usuarios.\n\nEsta acción no se puede deshacer.`,
+    );
+  }
+}

@@ -3,7 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useScenario } from '../hooks/useScenarios';
 import { useCharacter } from '../hooks/useCharacters';
 import { usePersonas } from '../hooks/usePersonas';
-import { useCreateChat } from '../hooks/useChats';
+import { useMissionRuns, useStartMission } from '../hooks/useMissions';
+import { client } from '../lib/api/client';
 import { CharacterSelectModal } from '../components/CharacterSelectModal';
 import { ArrowLeft, Target, Users, Play, Loader } from 'lucide-react';
 
@@ -13,13 +14,19 @@ export default function Lobby() {
   
   const { scenario, isLoading: isLoadingScenarios } = useScenario(scenarioId ?? '');
   const { data: personas = [] } = usePersonas();
-  const createChat = useCreateChat();
+  const startMission = useStartMission();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
 
   const { data: selectedCharacter } = useCharacter(selectedCharId);
+  // ¿Ya hay una partida en curso de esta misión con este personaje? Entonces se retoma.
+  const { items: runningRuns } = useMissionRuns({
+    scenarioId, characterId: selectedCharId, status: 'in_progress', pageSize: 1, enabled: !!selectedCharId,
+  });
+  const hasRunInProgress = runningRuns.length > 0;
+  const [startError, setStartError] = useState<string | null>(null);
 
   const getImageUrl = (url: string | null | undefined) => {
     if (!url) return null;
@@ -29,24 +36,25 @@ export default function Lobby() {
 
   const handleStartMission = async () => {
     if (!scenario || !selectedCharId) return;
-    
     setIsStarting(true);
-    console.log(`[Lobby] Starting mission: scenario_id=${scenario.id}, character_id=${selectedCharId}`);
+    setStartError(null);
 
     try {
-      const defaultPersona = personas.find(p => p.is_default) || personas[0];
-      const personaId = defaultPersona?.id;
+      // Sin persona todavía (usuario nuevo): se crea una, como al empezar un chat normal
+      let personaId = (personas.find(p => p.is_default) || personas[0])?.id;
+      if (!personaId) {
+        const created = await client.post('/personas/', { name: 'Player' });
+        personaId = created.data.id as string;
+      }
 
-      const newChat = await createChat.mutateAsync({
+      const { chat } = await startMission.mutateAsync({
+        scenario_id: scenario.id,
         character_id: selectedCharId,
         persona_id: personaId,
-        model: 'deepseek/deepseek-chat',
-        temperature: 1.0,
-        scenario_id: scenario.id
       });
-      navigate(`/chats/${newChat.id}`);
-    } catch (error) {
-      console.error('Error al iniciar la misión:', error);
+      navigate(`/chats/${chat.id}`);
+    } catch {
+      setStartError('No se pudo empezar la partida. Inténtalo de nuevo.');
       setIsStarting(false);
     }
   };
@@ -83,7 +91,7 @@ export default function Lobby() {
         </button>
         <div className="mx-auto flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
-          <span className="font-mono text-xs text-primary/80 tracking-widest uppercase">Lobby Setup</span>
+          <span className="font-mono text-xs text-primary/80 tracking-widest uppercase">Preparar misión</span>
         </div>
       </header>
 
@@ -96,7 +104,7 @@ export default function Lobby() {
             <h1 className="text-3xl font-display text-foreground mb-3">{scenario.name}</h1>
             <div className="inline-flex items-center gap-2 bg-primary/10 border border-primary/30 rounded-full px-4 py-1.5">
               <Target size={14} className="text-primary" />
-              <span className="text-sm text-primary-hover">Misión Activa</span>
+              <span className="text-sm text-primary-hover">Objetivo</span>
             </div>
           </div>
 
@@ -106,7 +114,7 @@ export default function Lobby() {
 
           {/* Slots */}
           <div className="flex flex-col items-center gap-3">
-            <h3 className="text-xs font-mono tracking-widest text-muted uppercase">Protagonista de la Misión</h3>
+            <h3 className="text-xs font-mono tracking-widest text-muted uppercase">Personaje</h3>
             
             {selectedCharacter ? (
               <div className="flex items-center gap-4 bg-base border border-primary/40 rounded-xl p-4 w-full max-w-md transition-all hover:border-primary relative group cursor-pointer" onClick={() => setIsModalOpen(true)}>
@@ -131,9 +139,18 @@ export default function Lobby() {
                 className="w-full max-w-md h-24 border-2 border-dashed border-primary/40 rounded-xl flex flex-col items-center justify-center gap-2 text-muted cursor-pointer hover:border-primary hover:text-foreground hover:bg-primary/10 transition-all"
               >
                 <Users size={24} />
-                <span className="text-sm">Slot de Personaje (Requerido)</span>
+                <span className="text-sm">Elige un personaje del catálogo</span>
               </div>
             )}
+            <p className="text-xs text-muted text-center max-w-md">
+              De este personaje solo se usan su nombre y su personalidad: el mundo y el objetivo los pone la misión.
+            </p>
+            {hasRunInProgress && (
+              <p className="text-xs text-primary-hover text-center">
+                Ya tienes una partida en curso con este personaje: la retomarás donde la dejaste.
+              </p>
+            )}
+            {startError && <p role="alert" className="text-sm text-danger">{startError}</p>}
           </div>
         </div>
 
@@ -147,7 +164,7 @@ export default function Lobby() {
               onClick={() => setIsModalOpen(true)}
               className="w-full py-4 rounded-xl font-body text-lg font-bold bg-primary text-ink hover:bg-primary-hover hover:shadow-[0_0_20px_rgba(227,255,80,0.2)] transition-all active:scale-[0.98] flex items-center justify-center gap-2"
             >
-              ➕ Seleccionar Personaje para la Misión
+              Elegir personaje
             </button>
           ) : (
             <button
@@ -158,12 +175,12 @@ export default function Lobby() {
               {isStarting ? (
                 <>
                   <Loader size={20} className="animate-spin" />
-                  Conectando...
+                  Preparando...
                 </>
               ) : (
                 <>
                   <Play size={20} className="fill-current" />
-                  🚀 Iniciar Misión
+                  {hasRunInProgress ? 'Continuar partida' : 'Empezar partida'}
                 </>
               )}
             </button>
