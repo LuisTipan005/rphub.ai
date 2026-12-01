@@ -136,6 +136,7 @@ def generate_character_response_stream(
     except Exception as e:
         raise LLMProviderException() from e
     finally:
+        response.close()
         if LLM_DEBUG_LOG:
             raw = "".join(full_debug_text)
             try:

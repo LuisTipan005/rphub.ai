@@ -11,7 +11,7 @@ os.environ["DATABASE_URL"] = os.environ["E2E_DATABASE_URL"]
 os.environ.update(
     JWT_SECRET_KEY="browser-test-only",
     OPENROUTER_API_KEY="browser-test-only",
-    CORS_ALLOWED_ORIGINS="http://localhost:55173",
+    CORS_ALLOWED_ORIGINS=f"http://localhost:{os.getenv('E2E_FRONTEND_PORT', '55173')}",
     REFRESH_COOKIE_SECURE="false",
     SQL_ECHO="false",
     LLM_DEBUG_LOG="false",

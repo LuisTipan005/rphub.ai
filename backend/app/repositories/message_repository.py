@@ -40,12 +40,13 @@ def update_message(session: Session, message: Message) -> Message:
     session.refresh(message)
     return message
 
-def delete_messages_after_position(session: Session, chat_id: uuid.UUID, position: int) -> None:
+def delete_messages_after_position(session: Session, chat_id: uuid.UUID, position: int, *, commit: bool = True) -> None:
     statement = select(Message).where(Message.chat_id == chat_id, Message.position > position)
     messages = session.exec(statement).all()
     for m in messages:
         session.delete(m)
-    session.commit()
+    if commit:
+        session.commit()
 
 def delete_message(session: Session, message: Message) -> None:
     session.delete(message)

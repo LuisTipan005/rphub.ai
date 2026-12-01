@@ -1,4 +1,6 @@
 """Envío de mensajes y swipe por SSE (punto 6: sin conexiones retenidas durante el stream)."""
+from datetime import datetime, timedelta, timezone
+from threading import Event
 import uuid
 
 from sqlmodel import select
@@ -141,15 +143,77 @@ def test_failed_validation_does_not_leave_orphan_user_message(alice, bob, make_c
     assert alice.client.get(f"/api/chats/{chat_id}/messages").json() == []
 
 
-def test_client_disconnect_does_not_leave_variant_pending(alice, make_chat, session):
-    chat_id = make_chat(alice)
-    job = message_service.prepare_send_message(session, alice.id, chat_id, MessageCreate(content="hola"))
+def test_disconnect_keeps_generating_and_holds_per_user_and_global_slots(alice, bob, make_chat, session, monkeypatch):
+    release = Event()
+    done = Event()
+    original_run = message_service._run_generation
 
+    def gated_stream(*args):
+        yield "Hola ", 0
+        assert release.wait(5)
+        yield "mundo", 0
+
+    def tracked_run(*args):
+        try:
+            original_run(*args)
+        finally:
+            done.set()
+
+    monkeypatch.setattr(message_service, "generate_character_response_stream", gated_stream)
+    monkeypatch.setattr(message_service, "_run_generation", tracked_run)
+    monkeypatch.setattr(message_service, "CHAT_MAX_ACTIVE_GENERATIONS", 1)
+    first_chat, second_chat, other_user_chat = make_chat(alice), make_chat(alice), make_chat(bob)
+    job = message_service.prepare_send_message(session, alice.id, first_chat, MessageCreate(content="hola"))
+    session.close()
     stream = message_service.stream_generation(job)
-    next(stream)  # user_msg
-    next(stream)  # primer chunk
-    stream.close()  # el cliente cierra la conexión
+    try:
+        next(stream)  # user_msg
+        next(stream)  # first checkpoint
+        stream.close()
+
+        saved = _variant(session, job.variant_id)
+        assert saved.status.value == "pending"
+        assert saved.content == "Hola "
+        session.close()
+
+        same_user = alice.client.post(f"/api/chats/{second_chat}/messages", json={"content": "otro"})
+        assert same_user.status_code == 409 and error_code(same_user) == "GENERATION_IN_PROGRESS"
+        different_user = bob.client.post(f"/api/chats/{other_user_chat}/messages", json={"content": "otro"})
+        assert different_user.status_code == 503 and error_code(different_user) == "GENERATION_CAPACITY"
+        assert alice.client.get(f"/api/chats/{second_chat}/messages").json() == []
+        assert bob.client.get(f"/api/chats/{other_user_chat}/messages").json() == []
+    finally:
+        release.set()
+        assert done.wait(5)
 
     saved = _variant(session, job.variant_id)
-    assert saved.status.value == "failed"
-    assert saved.content == "Hola "
+    assert saved.status.value == "completed"
+    assert saved.content == "Hola mundo"
+    session.close()
+    assert bob.client.post(f"/api/chats/{other_user_chat}/messages", json={"content": "otro"}).status_code == 200
+
+
+def test_expired_generation_recovers_checkpoint_and_retries_same_message(alice, make_chat, session):
+    chat_id = make_chat(alice)
+    job = message_service.prepare_send_message(session, alice.id, chat_id, MessageCreate(content="hola"))
+    saved = _variant(session, job.variant_id)
+    saved.content = "Fragmento guardado"
+    saved.generation_heartbeat_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    session.commit()
+    session.close()
+
+    messages = alice.client.get(f"/api/chats/{chat_id}/messages").json()
+    assert len(messages) == 2
+    failed = messages[1]["variants"][0]
+    assert failed["status"] == "failed" and failed["content"] == "Fragmento guardado"
+
+    retry = alice.client.post(f"/api/chats/{chat_id}/messages/{job.message_id}/swipe")
+    assert retry.status_code == 200
+    final = sse_events(retry)[-1]["message"]
+    assert final["id"] == str(job.message_id)
+    assert final["variants"][0]["status"] == "completed"
+
+    messages = alice.client.get(f"/api/chats/{chat_id}/messages").json()
+    assert len(messages) == 2
+    assert messages[0]["variants"][0]["content"] == "hola"
+    assert [variant["status"] for variant in messages[1]["variants"]] == ["failed", "completed"]

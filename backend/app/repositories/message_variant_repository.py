@@ -14,12 +14,13 @@ def get_variants_by_message(session: Session, message_id: uuid.UUID) -> list[Mes
     statement = select(MessageVariant).where(MessageVariant.message_id == message_id).order_by(MessageVariant.swipe_index)
     return list(session.exec(statement).all())
 
-def deactivate_all_variants(session: Session, message_id: uuid.UUID) -> None:
+def deactivate_all_variants(session: Session, message_id: uuid.UUID, *, commit: bool = True) -> None:
     variants = get_variants_by_message(session, message_id)
     for v in variants:
         v.is_active = False
         session.add(v)
-    session.commit()
+    if commit:
+        session.commit()
 
 def set_active_variant(session: Session, variant: MessageVariant) -> MessageVariant:
     deactivate_all_variants(session, variant.message_id)

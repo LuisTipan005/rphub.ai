@@ -3,10 +3,10 @@ import { expect, test } from '@playwright/test';
 
 const firstFragment = 'La luz del faro gira.';
 const fullReply = firstFragment + ' Las olas golpean las rocas.';
-const prompt = 'Describe el faro de noche.';
+const prompt = 'Describe el faro **de noche**.';
 const character = 'Guía del faro';
 
-test('inicia sesión, recibe el chat por SSE y recupera la respuesta guardada', async ({ page, request }) => {
+test('inicia sesión, recibe el chat por SSE y recupera la respuesta guardada', async ({ page, request, context }) => {
   const suffix = randomUUID().slice(0, 8);
   const email = `browser-${suffix}@example.test`;
   const password = 'Browser-QA-passphrase-93!';
@@ -45,6 +45,11 @@ test('inicia sesión, recibe el chat por SSE y recupera la respuesta guardada', 
   const messagesPath = `/api${chatPath}/messages`;
   await expect(page).toHaveURL(new RegExp(`${chatPath}$`));
 
+  let sendCount = 0;
+  page.on('request', xhr => {
+    if (xhr.method() === 'POST' && new URL(xhr.url()).pathname === messagesPath) sendCount++;
+  });
+
   await page.getByPlaceholder('Escribe tu mensaje...').fill(prompt);
   const stream = responseFor('POST', messagesPath);
   await page.getByRole('button', { name: 'Enviar', exact: true }).click();
@@ -54,12 +59,22 @@ test('inicia sesión, recibe el chat por SSE y recupera la respuesta guardada', 
   try {
     await expect(page.getByText(firstFragment, { exact: true })).toBeVisible();
     await expect(page.getByText(fullReply, { exact: true })).toHaveCount(0);
+    // Headless Chromium does not reliably background pages when opening another tab.
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
   } finally {
     const released = await request.post('http://localhost:58000/__e2e__/release-stream');
     expect(released.status()).toBe(204);
   }
   await expect(page.getByText(fullReply, { exact: true })).toBeVisible();
   await expect(page.getByPlaceholder('Escribe tu mensaje...')).toBeEnabled();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(sendCount).toBe(1);
 
   await page.getByRole('link', { name: 'Explorar' }).click();
   await expect(page).toHaveURL(/\/characters$/);
@@ -70,7 +85,9 @@ test('inicia sesión, recibe el chat por SSE y recupera la respuesta guardada', 
   await page.reload();
   const response = await stored;
   expect(response.status()).toBe(200);
-  expect(await response.json()).toEqual(expect.arrayContaining([
+  const messages = await response.json();
+  expect(messages).toHaveLength(2);
+  expect(messages).toEqual(expect.arrayContaining([
     expect.objectContaining({
       role: 'user',
       variants: expect.arrayContaining([expect.objectContaining({ content: prompt })]),
@@ -82,6 +99,32 @@ test('inicia sesión, recibe el chat por SSE y recupera la respuesta guardada', 
       ]),
     }),
   ]));
-  await expect(page.getByText(prompt, { exact: true })).toBeVisible();
+  const bold = page.locator('strong').filter({ hasText: /^de noche$/ });
+  await expect(bold).toBeVisible();
+  await expect(bold).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(bold).toHaveCSS('font-weight', '700');
   await expect(page.getByText(fullReply, { exact: true })).toBeVisible();
+
+  const nextPrompt = 'Sigue contando la historia.';
+  await page.getByPlaceholder('Escribe tu mensaje...').fill(nextPrompt);
+  await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+  await expect(page.getByText(firstFragment, { exact: true })).toBeVisible();
+  try {
+    await page.getByRole('link', { name: 'Explorar' }).click();
+    await expect(page).toHaveURL(/\/characters$/);
+    await page.locator(`a[href="${chatPath}"]`).click();
+    await expect(page.getByText('Generando respuesta…', { exact: true })).toBeVisible();
+    await expect(page.getByPlaceholder('Escribe tu mensaje...')).toBeDisabled();
+    await page.close();
+  } finally {
+    const released = await request.post('http://localhost:58000/__e2e__/release-stream');
+    expect(released.status()).toBe(204);
+  }
+
+  const reopened = await context.newPage();
+  await reopened.goto(chatPath);
+  await expect(reopened.getByText(nextPrompt, { exact: true })).toHaveCount(1);
+  await expect(reopened.getByText(fullReply, { exact: true })).toHaveCount(2);
+  await expect(reopened.getByPlaceholder('Escribe tu mensaje...')).toBeEnabled();
+
 });

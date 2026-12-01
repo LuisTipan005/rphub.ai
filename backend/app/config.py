@@ -32,6 +32,7 @@ def _env_int(name: str, default: int) -> int:
     return int(value)
 
 # Límites de peticiones (ver app/core/rate_limit.py)
+CHAT_MAX_ACTIVE_GENERATIONS = _env_int("CHAT_MAX_ACTIVE_GENERATIONS", 8)
 RATE_LIMIT_ENABLED = _env_bool("RATE_LIMIT_ENABLED", True)
 LOGIN_RATE_LIMIT_PER_MINUTE = _env_int("LOGIN_RATE_LIMIT_PER_MINUTE", 5)        # por IP
 REGISTER_RATE_LIMIT_PER_HOUR = _env_int("REGISTER_RATE_LIMIT_PER_HOUR", 5)      # por IP

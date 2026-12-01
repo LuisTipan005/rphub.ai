@@ -191,6 +191,20 @@ Actívalas solo en local, nunca en producción.
 
 ---
 
+### Generación de chat en segundo plano
+
+Cada usuario puede tener una respuesta de chat en curso. `CHAT_MAX_ACTIVE_GENERATIONS`
+establece el límite compartido por todos los procesos que usen la misma base PostgreSQL
+(8 por defecto). Usa el mismo valor en todos los procesos. Si se alcanza un cupo, el
+chat conserva el borrador y el servidor devuelve un error temporal.
+
+Cambiar de chat o cerrar la pestaña desconecta el SSE, pero la generación continúa.
+Cada fragmento recibido se guarda en PostgreSQL antes de enviarse al navegador. Si el
+proceso se detiene, al consultar el chat se marca la generación como interrumpida
+cuando su último latido supera los 45 segundos. **Reintentar respuesta** genera una
+variante del mismo mensaje. El servidor no vuelve a enviar el mensaje del usuario ni
+reinicia generaciones interrumpidas automáticamente.
+
 ## 🗄️ Migraciones
 
 El historial de migraciones vive en `backend/alembic/versions`. Ejecuta los comandos desde `backend/`, que es donde está `alembic.ini`. La URL de la base se lee de `backend/.env`.

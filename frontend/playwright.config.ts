@@ -1,12 +1,13 @@
 import { defineConfig } from '@playwright/test';
 
 const python = process.env.E2E_PYTHON ?? 'python';
+const frontendPort = process.env.E2E_FRONTEND_PORT ?? '55173';
 
 export default defineConfig({
   testDir: './e2e',
   timeout: 45_000,
   use: {
-    baseURL: 'http://localhost:55173',
+    baseURL: `http://localhost:${frontendPort}`,
     channel: process.env.E2E_BROWSER_CHANNEL,
     trace: 'retain-on-failure',
   },
@@ -17,8 +18,8 @@ export default defineConfig({
       url: 'http://localhost:58000/openapi.json',
     },
     {
-      command: 'npm run preview -- --host localhost --port 55173 --strictPort',
-      url: 'http://localhost:55173',
+      command: `npm run preview -- --host localhost --port ${frontendPort} --strictPort`,
+      url: `http://localhost:${frontendPort}`,
     },
   ],
 });

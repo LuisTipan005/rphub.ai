@@ -4,7 +4,12 @@ import copy
 import time
 import logging
 import threading
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from queue import Empty, SimpleQueue
+from sqlalchemy import func, update
+from app.config import CHAT_MAX_ACTIVE_GENERATIONS
 from sqlmodel import Session, select
 from app.db.postgres import engine
 from app.models.chat import Chat
@@ -66,7 +71,9 @@ def get_messages(
     session: Session, user_id: uuid.UUID, chat_id: uuid.UUID,
     limit: int = 50, before_position: int = None
 ) -> list[Message]:
-    chat = get_chat(session, user_id, chat_id)
+    get_chat(session, user_id, chat_id)
+    if _expire_generations(session, chat_id):
+        session.commit()
     return message_repository.get_messages_by_chat(session, chat_id, limit=limit, before_position=before_position)
 
 MAX_HISTORY_MESSAGES = 30
@@ -81,7 +88,7 @@ def build_message_history(session: Session, chat_id: uuid.UUID, up_to_position: 
         if up_to_position is not None and msg.position >= up_to_position:
             continue
         active_variant = next((v for v in msg.variants if v.is_active), None)
-        if active_variant and active_variant.content:
+        if active_variant and active_variant.status != VariantStatusEnum.pending and active_variant.content:
             formatted.append({
                 "role": msg.role.value, "content": active_variant.content,
                 "_is_initial": msg.is_initial, "_position": msg.position
@@ -271,36 +278,83 @@ def _build_rag_system_prompt(session: Session, user_id: uuid.UUID, chat, query_t
     return system_prompt
 
 
+GENERIC_LLM_ERROR = "No se pudo generar la respuesta. Inténtalo de nuevo."
+INTERRUPTED_GENERATION = "Generación interrumpida. Puedes generar otra respuesta."
+HEARTBEAT_INTERVAL = 10
+GENERATION_LEASE = timedelta(seconds=45)
+GENERATION_TIMEOUT = 180
+# PostgreSQL serializes admission across API processes. SQLite is used by local tests.
+GENERATION_ADMISSION_LOCK = 0x525048554247454E
+_sqlite_admission_lock = threading.Lock()
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _expire_generations(session: Session, chat_id: uuid.UUID | None = None) -> bool:
+    expired = update(MessageVariant).where(
+        MessageVariant.status == VariantStatusEnum.pending,
+        func.coalesce(MessageVariant.generation_heartbeat_at, MessageVariant.created_at)
+        < _utc_now() - GENERATION_LEASE,
+    )
+    if chat_id is not None:
+        expired = expired.where(MessageVariant.message_id.in_(select(Message.id).where(Message.chat_id == chat_id)))
+    result = session.execute(
+        expired.values(
+            status=VariantStatusEnum.failed,
+            content=func.coalesce(func.nullif(MessageVariant.content, ""), INTERRUPTED_GENERATION),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    return bool(result.rowcount)
+
+
+@contextmanager
+def _generation_admission(session: Session, user_id: uuid.UUID):
+    postgres = session.get_bind().dialect.name == "postgresql"
+    with nullcontext() if postgres else _sqlite_admission_lock:
+        if postgres:
+            session.execute(select(func.pg_advisory_xact_lock(GENERATION_ADMISSION_LOCK)))
+        if _expire_generations(session):
+            session.expire_all()
+        active = MessageVariant.status == VariantStatusEnum.pending
+        if session.exec(select(MessageVariant.id).where(active, MessageVariant.generation_user_id == user_id).limit(1)).first():
+            raise AppException(409, "GENERATION_IN_PROGRESS", "Ya tienes una respuesta en curso.")
+        count = session.exec(select(func.count()).select_from(MessageVariant).where(active)).one()
+        if count >= CHAT_MAX_ACTIVE_GENERATIONS:
+            raise AppException(503, "GENERATION_CAPACITY", "El servidor está ocupado. Inténtalo de nuevo en unos segundos.")
+        yield
+        session.commit()
+
+
 def prepare_send_message(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_in: MessageCreate) -> GenerationJob:
     chat = get_chat(session, user_id, chat_id)
-
-    # Validate and build the prompt BEFORE writing anything: if it fails, no orphan user message is left.
     system_prompt = _build_rag_system_prompt(session, user_id, chat, message_in.content)
 
-    last_pos = message_repository.get_last_position(session, chat_id)
-    new_pos = last_pos + 1 if last_pos >= 0 else 0
-
-    user_msg = message_repository.create_message(session, Message(chat_id=chat_id, role=RoleEnum.user, position=new_pos))
-    user_var = message_variant_repository.create_variant(session, MessageVariant(
-        message_id=user_msg.id, content=message_in.content,
-        status=VariantStatusEnum.completed, is_active=True, swipe_index=0,
-    ))
-
-    history = build_message_history(session, chat_id)
-
-    assistant_msg = message_repository.create_message(session, Message(chat_id=chat_id, role=RoleEnum.assistant, position=new_pos + 1))
-    ast_var = message_variant_repository.create_variant(session, MessageVariant(
-        message_id=assistant_msg.id, content="",
-        status=VariantStatusEnum.pending, is_active=True, swipe_index=0,
-    ))
-
-    return GenerationJob(
-        user_id=user_id, chat_id=chat_id, message_id=assistant_msg.id, variant_id=ast_var.id,
-        model=chat.model, temperature=chat.temperature,
-        system_prompt=system_prompt, history=history,
-        assistant_message=_message_payload(assistant_msg, ast_var),
-        user_message=_message_payload(user_msg, user_var),
-    )
+    with _generation_admission(session, user_id):
+        new_pos = message_repository.get_last_position(session, chat_id) + 1
+        user_msg = Message(chat_id=chat_id, role=RoleEnum.user, position=new_pos)
+        assistant_msg = Message(chat_id=chat_id, role=RoleEnum.assistant, position=new_pos + 1)
+        session.add_all([user_msg, assistant_msg])
+        session.flush()
+        user_var = MessageVariant(message_id=user_msg.id, content=message_in.content)
+        session.add(user_var)
+        session.flush()
+        history = build_message_history(session, chat_id)
+        ast_var = MessageVariant(
+            message_id=assistant_msg.id, content="", status=VariantStatusEnum.pending,
+            generation_user_id=user_id, generation_heartbeat_at=_utc_now(),
+        )
+        session.add(ast_var)
+        job = GenerationJob(
+            user_id=user_id, chat_id=chat_id, message_id=assistant_msg.id, variant_id=ast_var.id,
+            model=chat.model, temperature=chat.temperature,
+            system_prompt=system_prompt, history=history,
+            assistant_message=_message_payload(assistant_msg, ast_var),
+            user_message=_message_payload(user_msg, user_var),
+        )
+    return job
 
 
 def prepare_swipe(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_id: uuid.UUID) -> GenerationJob:
@@ -314,79 +368,130 @@ def prepare_swipe(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, mess
     history = build_message_history(session, chat_id, up_to_position=msg.position)
     system_prompt = _build_rag_system_prompt(session, user_id, chat, history[-1]["content"] if history else None)
 
-    # Destructive changes only after everything above succeeded
-    message_repository.delete_messages_after_position(session, chat_id, msg.position)
-    new_index = len(message_variant_repository.get_variants_by_message(session, message_id))
-    message_variant_repository.deactivate_all_variants(session, msg.id)
-    new_variant = message_variant_repository.create_variant(session, MessageVariant(
-        message_id=msg.id, content="",
-        status=VariantStatusEnum.pending, is_active=True, swipe_index=new_index,
-    ))
+    with _generation_admission(session, user_id):
+        variants = message_variant_repository.get_variants_by_message(session, message_id)
+        active_variant = next((variant for variant in variants if variant.is_active), None)
+        if active_variant and active_variant.status != VariantStatusEnum.failed:
+            message_repository.delete_messages_after_position(session, chat_id, msg.position, commit=False)
+        message_variant_repository.deactivate_all_variants(session, msg.id, commit=False)
+        new_variant = MessageVariant(
+            message_id=msg.id, content="", status=VariantStatusEnum.pending,
+            swipe_index=max((variant.swipe_index for variant in variants), default=-1) + 1,
+            generation_user_id=user_id, generation_heartbeat_at=_utc_now(),
+        )
+        session.add(new_variant)
+        job = GenerationJob(
+            user_id=user_id, chat_id=chat_id, message_id=msg.id, variant_id=new_variant.id,
+            model=chat.model, temperature=chat.temperature,
+            system_prompt=system_prompt, history=history,
+            assistant_message=_message_payload(msg, new_variant),
+            is_swipe=True,
+        )
+    return job
 
-    return GenerationJob(
-        user_id=user_id, chat_id=chat_id, message_id=msg.id, variant_id=new_variant.id,
-        model=chat.model, temperature=chat.temperature,
-        system_prompt=system_prompt, history=history,
-        assistant_message=_message_payload(msg, new_variant),
-        is_swipe=True,
-    )
 
-
-def _save_generation(job: GenerationJob, content: str, status: VariantStatusEnum, total_tokens: int) -> None:
+def _update_generation(variant_id: uuid.UUID, **values) -> bool:
     with Session(engine) as session:
-        variant = session.get(MessageVariant, job.variant_id)
-        if variant:  # may have been deleted while generating
-            variant.content = content
-            variant.status = status
-            session.add(variant)
-            session.commit()
-        if total_tokens > 0:
-            user_repository.add_tokens_used(session, job.user_id, total_tokens)
-        if job.is_swipe:
-            message_variant_repository.enforce_variant_limit(session, job.message_id)
+        result = session.execute(
+            update(MessageVariant)
+            .where(MessageVariant.id == variant_id, MessageVariant.status == VariantStatusEnum.pending)
+            .values(**values)
+        )
+        session.commit()
+        return bool(result.rowcount)
 
 
-GENERIC_LLM_ERROR = "No se pudo generar la respuesta. Inténtalo de nuevo."
+def _heartbeat(variant_id: uuid.UUID, stop: threading.Event) -> None:
+    while not stop.wait(HEARTBEAT_INTERVAL):
+        try:
+            if not _update_generation(variant_id, generation_heartbeat_at=_utc_now()):
+                return
+        except Exception:
+            logger.exception("Could not renew the lease for generation %s", variant_id)
+
+
+def _run_generation(job: GenerationJob, publish) -> None:
+    stop = threading.Event()
+    heartbeat = threading.Thread(target=_heartbeat, args=(job.variant_id, stop), daemon=True)
+    deadline = time.monotonic() + GENERATION_TIMEOUT
+    full_text = ""
+    total_tokens = 0
+    status = VariantStatusEnum.failed
+    try:
+        heartbeat.start()
+        try:
+            chunks = generate_character_response_stream(job.model, job.system_prompt, job.history, job.temperature)
+            try:
+                for chunk, tokens in chunks:
+                    if time.monotonic() >= deadline:
+                        raise AppException(504, "GENERATION_TIMEOUT", INTERRUPTED_GENERATION)
+                    if chunk:
+                        full_text += chunk
+                        if not _update_generation(job.variant_id, content=full_text):
+                            return
+                        publish({"type": "chunk", "content": chunk})
+                    if tokens > 0:
+                        total_tokens = tokens
+            finally:
+                close_chunks = getattr(chunks, "close", None)
+                if close_chunks:
+                    close_chunks()
+            status = VariantStatusEnum.completed
+        except Exception as error:
+            logger.exception("LLM generation failed for chat %s", job.chat_id)
+            message = error.message if isinstance(error, AppException) else GENERIC_LLM_ERROR
+            full_text = full_text or message
+            publish({"type": "error", "content": message})
+
+        if not _update_generation(job.variant_id, content=full_text, status=status):
+            return
+        if total_tokens > 0 or job.is_swipe:
+            with Session(engine) as session:
+                if total_tokens > 0:
+                    user_repository.add_tokens_used(session, job.user_id, total_tokens)
+                if job.is_swipe:
+                    message_variant_repository.enforce_variant_limit(session, job.message_id)
+        final_message = copy.deepcopy(job.assistant_message)
+        final_message["variants"][0].update(content=full_text, status=status.value)
+        publish({"type": "assistant_msg", "message": final_message})
+        if not job.is_swipe and status == VariantStatusEnum.completed:
+            threading.Thread(target=_summarize_chat_if_needed, args=(job.chat_id,), daemon=True).start()
+    except Exception:
+        logger.exception("Could not finalize generation for chat %s", job.chat_id)
+        publish({"type": "error", "content": GENERIC_LLM_ERROR})
+    finally:
+        stop.set()
+        publish(None)
 
 
 def stream_generation(job: GenerationJob):
-    """SSE generator shared by send and swipe. Holds no DB connection while the LLM streams."""
+    """Start the job immediately. Disconnecting a subscriber only stops SSE delivery."""
+    events: SimpleQueue[str | None] = SimpleQueue()
+    detached = threading.Event()
+
+    def publish(payload):
+        if not detached.is_set():
+            events.put(_sse(payload) if payload is not None else None)
+
     if job.user_message:
-        yield _sse({"type": "user_msg", "message": job.user_message})
+        publish({"type": "user_msg", "message": job.user_message})
+    threading.Thread(target=_run_generation, args=(job, publish), daemon=True).start()
 
-    full_text = ""
-    total_tokens = 0
-    content = ""
-    status = VariantStatusEnum.failed  # stays failed if the client disconnects mid-stream
-    try:
-        for chunk, tokens in generate_character_response_stream(job.model, job.system_prompt, job.history, job.temperature):
-            if chunk:
-                full_text += chunk
-                yield _sse({"type": "chunk", "content": chunk})
-            if tokens > 0:
-                total_tokens = tokens
-        content, status = full_text, VariantStatusEnum.completed
-    except Exception as e:
-        # El detalle técnico (status, texto de OpenRouter...) va solo al log.
-        logger.exception("LLM generation failed for chat %s", job.chat_id)
-        error_msg = e.message if isinstance(e, AppException) else GENERIC_LLM_ERROR
-        content = full_text or error_msg
-        yield _sse({"type": "error", "content": error_msg})
-    finally:
-        # Runs even if the client disconnects (GeneratorExit), so the variant never stays "pending".
-        if status != VariantStatusEnum.completed and not content:
-            content = full_text or "Generación interrumpida."
+    def stream():
         try:
-            _save_generation(job, content, status, total_tokens)
-        except Exception:
-            logger.exception("Failed to save generation for chat %s", job.chat_id)
+            while True:
+                try:
+                    event = events.get(timeout=10)
+                except Empty:
+                    yield ": keep-alive\n\n"
+                    continue
+                if event is None:
+                    return
+                yield event
+        finally:
+            detached.set()
 
-    final_message = copy.deepcopy(job.assistant_message)
-    final_message["variants"][0].update(content=content, status=status.value)
-    yield _sse({"type": "assistant_msg", "message": final_message})
-
-    if not job.is_swipe and status == VariantStatusEnum.completed:
-        threading.Thread(target=_summarize_chat_if_needed, args=(job.chat_id,), daemon=True).start()
+    return stream()
 
 
 def get_variants(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_id: uuid.UUID) -> list[MessageVariant]:
@@ -421,6 +526,9 @@ def update_message(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, mes
     if not active_variant:
         raise AppException(500, "NO_ACTIVE_VARIANT", "El mensaje no tiene una variante activa")
         
+    if active_variant.status == VariantStatusEnum.pending:
+        raise AppException(409, "GENERATION_IN_PROGRESS", "La respuesta todavía se está generando.")
+
     active_variant.content = update_in.content
     session.add(active_variant)
     msg.is_edited = True

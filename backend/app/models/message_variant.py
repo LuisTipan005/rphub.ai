@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional, TYPE_CHECKING
 from enum import Enum
+from sqlalchemy import Index
 from sqlmodel import SQLModel, Field, Relationship
 
 if TYPE_CHECKING:
@@ -14,6 +15,7 @@ class VariantStatusEnum(str, Enum):
 
 class MessageVariant(SQLModel, table=True):
     __tablename__ = "message_variants"
+    __table_args__ = (Index("ix_message_variants_generation", "status", "generation_heartbeat_at"),)
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     message_id: uuid.UUID = Field(foreign_key="messages.id", index=True)
@@ -22,5 +24,8 @@ class MessageVariant(SQLModel, table=True):
     is_active: bool = Field(default=True)
     swipe_index: int = Field(default=0)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    generation_user_id: Optional[uuid.UUID] = None
+    generation_heartbeat_at: Optional[datetime] = None
 
     message: Optional["Message"] = Relationship(back_populates="variants")
