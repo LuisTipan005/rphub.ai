@@ -11,27 +11,25 @@ from app.models.post_comment import PostComment
 from app.models.post_like import PostLike
 from app.models.tag import Tag
 from app.schemas.character_schema import CharacterCreate, CharacterDeletionImpact, CharacterUpdate
-from app.services import chat_cleanup
+from app.services import chat_cleanup, lorebook_service
 from app.repositories import character_repository
 from app.core.exceptions import AppException
 from app.core.pagination import Page, like_pattern, paginate
 
 def create_character(session: Session, user_id: uuid.UUID, character_in: CharacterCreate) -> Character:
-    # Crear personaje sin tags primero
-    char_data = character_in.model_dump(exclude={"tag_ids"})
+    char_data = character_in.model_dump(exclude={"tag_ids", "lorebook_ids"})
     new_char = Character(**char_data, user_id=user_id)
-    character_repository.create_character(session, new_char)
-    
-    # Asociar tags
-    if character_in.tag_ids:
-        for tag_id in character_in.tag_ids:
-            tag = session.get(Tag, tag_id)
-            if tag:
-                new_char.tags.append(tag)
-        session.commit()
-        session.refresh(new_char)
-        
-    return new_char
+
+    for lorebook_id in dict.fromkeys(character_in.lorebook_ids):
+        lorebook_service.get_usable_lorebook(session, user_id, lorebook_id)
+        new_char.character_lorebooks.append(CharacterLorebook(lorebook_id=lorebook_id))
+
+    for tag_id in character_in.tag_ids:
+        tag = session.get(Tag, tag_id)
+        if tag:
+            new_char.tags.append(tag)
+
+    return character_repository.create_character(session, new_char)
 
 def get_characters(
     session: Session,
@@ -78,7 +76,22 @@ def update_character(session: Session, user_id: uuid.UUID, character_id: uuid.UU
     if char.user_id != user_id:
         raise AppException(403, "FORBIDDEN", "Solo el autor puede editar el personaje")
         
-    update_data = char_in.model_dump(exclude_unset=True, exclude={"tag_ids"})
+    if char_in.lorebook_ids is not None:
+        session.exec(select(Character.id).where(Character.id == character_id).with_for_update()).one()
+        requested_ids = dict.fromkeys(char_in.lorebook_ids)
+        existing_links = list(char.character_lorebooks)
+        existing_ids = {link.lorebook_id for link in existing_links}
+        added_ids = [lorebook_id for lorebook_id in requested_ids if lorebook_id not in existing_ids]
+        for lorebook_id in added_ids:
+            lorebook_service.get_usable_lorebook(session, user_id, lorebook_id)
+        char.character_lorebooks.extend(
+            CharacterLorebook(lorebook_id=lorebook_id) for lorebook_id in added_ids
+        )
+        for link in existing_links:
+            if link.lorebook_id not in requested_ids:
+                session.delete(link)
+
+    update_data = char_in.model_dump(exclude_unset=True, exclude={"tag_ids", "lorebook_ids"})
     for key, value in update_data.items():
         setattr(char, key, value)
         
@@ -89,7 +102,6 @@ def update_character(session: Session, user_id: uuid.UUID, character_id: uuid.UU
             if tag:
                 char.tags.append(tag)
                 
-    session.add(char)
     session.commit()
     session.refresh(char)
     return char

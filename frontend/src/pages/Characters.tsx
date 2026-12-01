@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios';
 import { LoadMoreButton } from '../components/LoadMoreButton';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useState } from 'react';
@@ -30,6 +31,7 @@ export default function Characters() {
   const navigate = useNavigate();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [saveError, setSaveError] = useState<string>();
   const [editingCharacter, setEditingCharacter] = useState<CharacterRead | null>(null);
   const [detailCharacter, setDetailCharacter] = useState<CharacterRead | null>(null);
 
@@ -47,6 +49,7 @@ export default function Characters() {
   const quickFilters = ['✨ Populares', '🌸 Anime', '🚀 Sci-Fi', '👑 Fantasía', '🎭 Drama', '🎲 Aleatorio'];
   const handleOpenModal = (char?: CharacterRead) => {
     setEditingCharacter(char || null);
+    setSaveError(undefined);
     setIsModalOpen(true);
   };
 
@@ -56,8 +59,16 @@ export default function Characters() {
   };
 
   const handleSubmit = (data: CharacterCreate | CharacterUpdate, avatarFile?: File) => {
+    setSaveError(undefined);
+    const showSaveError = (error: unknown) => {
+      const message = isAxiosError<{ error?: { message?: string } }>(error)
+        ? error.response?.data.error?.message
+        : undefined;
+      setSaveError(message ?? 'No se pudo guardar el personaje.');
+    };
     if (editingCharacter) {
       updateCharacter.mutate({ id: editingCharacter.id, data }, {
+        onError: showSaveError,
         onSuccess: (updatedChar) => {
           if (avatarFile) {
             uploadAvatar.mutate({ id: updatedChar.id, file: avatarFile }, {
@@ -70,6 +81,7 @@ export default function Characters() {
       });
     } else {
       createCharacter.mutate(data as CharacterCreate, {
+        onError: showSaveError,
         onSuccess: (newChar) => {
           if (avatarFile) {
             uploadAvatar.mutate({ id: newChar.id, file: avatarFile }, {
@@ -382,6 +394,7 @@ export default function Characters() {
         onSubmit={handleSubmit}
         character={editingCharacter}
         isPending={createCharacter.isPending || updateCharacter.isPending}
+        saveError={saveError}
       />
 
       {detailCharacter && (

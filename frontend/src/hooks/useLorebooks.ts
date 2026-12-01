@@ -12,12 +12,16 @@ import type {
 // includePublic: añade los lorebooks públicos de otros usuarios (para vincularlos).
 // La clave empieza por "lorebooks", así que las invalidaciones existentes también la refrescan.
 /** Tus lorebooks por nombre, paginados. Con `includePublic`, también los públicos de otros. */
-export const useLorebooks = ({ includePublic = false }: { includePublic?: boolean } = {}) =>
+export const useLorebooks = ({ includePublic = false, q, enabled }: {
+  includePublic?: boolean;
+  q?: string;
+  enabled?: boolean;
+} = {}) =>
   usePaginatedList<LorebookRead>(
     ["lorebooks", "list"],
     "/lorebooks/",
-    { include_public: includePublic || undefined },
-    { staleTime: 5 * 60 * 1000 },
+    { include_public: includePublic || undefined, q: q || undefined },
+    { enabled, staleTime: 5 * 60 * 1000 },
   );
 
 export const useCreateLorebook = () => {

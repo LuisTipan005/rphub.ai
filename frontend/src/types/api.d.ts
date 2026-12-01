@@ -945,6 +945,11 @@ export interface components {
              * @default []
              */
             tag_ids: string[];
+            /**
+             * Lorebook Ids
+             * @default []
+             */
+            lorebook_ids: string[];
         };
         /**
          * CharacterDeletionImpact
@@ -1026,6 +1031,8 @@ export interface components {
             visibility?: string | null;
             /** Tag Ids */
             tag_ids?: string[] | null;
+            /** Lorebook Ids */
+            lorebook_ids?: string[] | null;
         };
         /** ChatCreate */
         ChatCreate: {
@@ -2734,6 +2741,7 @@ export interface operations {
         parameters: {
             query?: {
                 include_public?: boolean;
+                q?: string | null;
                 /** @description Elementos por página */
                 limit?: number;
                 /** @description Elementos a saltar */

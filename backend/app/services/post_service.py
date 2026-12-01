@@ -13,8 +13,6 @@ from app.core.exceptions import NoConversationHistoryException
 def _build_post_system_prompt(character: Character) -> str:
     """Build a minimal in-character system prompt for social post generation."""
     prompt = f"You are {character.name}. Stay fully in character.\n\n"
-    if character.description:
-        prompt += f"## Description\n{resolve_macros(character.description, character.name, 'User')}\n\n"
     if character.personality:
         prompt += f"## Personality\n{resolve_macros(character.personality, character.name, 'User')}\n\n"
     prompt += (

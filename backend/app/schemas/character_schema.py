@@ -15,6 +15,7 @@ class CharacterCreate(BaseModel):
     example_dialogue: Optional[str] = None
     visibility: str = "private"
     tag_ids: List[uuid.UUID] = []
+    lorebook_ids: List[uuid.UUID] = []
 
 class CharacterRead(BaseModel):
     id: uuid.UUID
@@ -46,6 +47,7 @@ class CharacterUpdate(BaseModel):
     example_dialogue: Optional[str] = None
     visibility: Optional[str] = None
     tag_ids: Optional[List[uuid.UUID]] = None
+    lorebook_ids: Optional[List[uuid.UUID]] = None
 
 
 class CharacterDeletionImpact(BaseModel):

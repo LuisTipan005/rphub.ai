@@ -28,10 +28,7 @@ def build_system_prompt(
     # 1. Base identity
     system_prompt = f"You are {char_name}. Stay fully in character.\n\n"
     
-    # 2. Character details
-    if character.description:
-        system_prompt += f"## Description\n{resolve(character.description)}\n\n"
-        
+    # 2. Roleplay context
     if character.personality:
         system_prompt += f"## Personality\n{resolve(character.personality)}\n\n"
         

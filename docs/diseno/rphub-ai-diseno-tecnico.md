@@ -241,7 +241,7 @@ Se escriben literalmente en los campos de texto del character. El backend los re
 
 | Campo (`CHARACTERS`) | Contenido |
 |---|---|
-| `description` | Quién es `{{char}}`: apariencia, trasfondo, rol |
+| `description` | Presentación en Markdown para la ficha del catálogo |
 | `personality` | Rasgos de carácter |
 | `scenario` | Contexto/situación inicial de la conversación |
 | `first_message` | Saludo inicial de `{{char}}` |
@@ -256,7 +256,6 @@ function buildSystemPrompt(character, persona, activeLorebookEntries) {
         ?.replaceAll("{{user}}", persona?.name ?? "User") ?? "";
 
   let systemPrompt = `You are ${character.name}. Stay fully in character.\n\n`;
-  systemPrompt += `## Description\n${resolve(character.description)}\n\n`;
   systemPrompt += `## Personality\n${resolve(character.personality)}\n\n`;
   systemPrompt += `## Scenario\n${resolve(character.scenario)}\n\n`;
   systemPrompt += `## Example Dialogue\n${resolve(character.example_dialogue)}\n\n`;

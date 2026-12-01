@@ -67,3 +67,22 @@ def test_published_lorebook_can_be_linked_by_others(alice, bob, make_character):
 
     alice.client.patch(f"/api/lorebooks/{lorebook_id}", json={"visibility": "public"})
     assert bob.client.post(f"/api/characters/{character_id}/lorebooks/{lorebook_id}").status_code == 200
+
+
+def test_lorebook_search_filters_before_pagination_and_respects_visibility(alice, bob):
+    for owner, name, visibility in (
+        (alice, "Archivo", "private"),
+        (alice, "Faro interior", "private"),
+        (bob, "Faro público", "public"),
+        (bob, "Faro privado", "private"),
+    ):
+        created = owner.client.post("/api/lorebooks/", json={"name": name, "visibility": visibility})
+        assert created.status_code == 201, created.text
+
+    params = {"q": " FARO ", "include_public": True, "limit": 1}
+    first = alice.client.get("/api/lorebooks/", params=params)
+    second = alice.client.get("/api/lorebooks/", params={**params, "offset": 1})
+    third = alice.client.get("/api/lorebooks/", params={**params, "offset": 2})
+    assert [first.status_code, second.status_code, third.status_code] == [200, 200, 200]
+    assert [book["name"] for book in first.json() + second.json()] == ["Faro interior", "Faro público"]
+    assert third.json() == []

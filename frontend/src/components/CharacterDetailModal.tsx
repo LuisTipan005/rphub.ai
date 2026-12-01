@@ -1,3 +1,4 @@
+import { CharacterCatalogDescription } from './CharacterCatalogDescription';
 import { useState } from "react";
 import { X, Heart, MessageCircle, Send, Plus, BookOpen, Trash2, Loader, Hash, Camera, Battery, Wifi, Signal, MoreHorizontal, Bookmark } from "lucide-react";
 import type { CharacterRead } from "../types/character";
@@ -501,9 +502,7 @@ export function CharacterDetailModal({
                 {character.description && (
                   <div>
                     <p className="font-mono text-[10px] uppercase tracking-wider text-[#A89F8C]/60 mb-1">Descripción</p>
-                    <p className="font-body text-xs text-[#E8E1D3]/80 leading-relaxed line-clamp-4">
-                      {character.description}
-                    </p>
+                    <CharacterCatalogDescription>{character.description}</CharacterCatalogDescription>
                   </div>
                 )}
                 {character.personality && (

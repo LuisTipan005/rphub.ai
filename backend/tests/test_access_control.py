@@ -141,3 +141,63 @@ def test_create_chat_inherits_scenario_lorebook(alice, make_character, make_scen
     lorebooks = alice.client.get(f"/api/chats/{chat['id']}/lorebooks")
     assert lorebooks.status_code == 200, lorebooks.text
     assert [link["lorebook_id"] for link in lorebooks.json()] == [str(lorebook_id)]
+
+
+def test_create_character_links_selected_lorebooks(alice, bob, make_lorebook):
+    own = str(make_lorebook(alice, PRIVATE))
+    shared = str(make_lorebook(bob, PUBLIC))
+
+    response = alice.client.post("/api/characters/", json={
+        "name": "Farera",
+        "lorebook_ids": [own, shared, own],
+    })
+
+    assert response.status_code == 201, response.text
+    character_id = response.json()["id"]
+    links = alice.client.get(f"/api/characters/{character_id}/lorebooks")
+    assert links.status_code == 200, links.text
+    assert sorted(book["id"] for book in links.json()) == sorted([own, shared])
+
+
+def test_create_character_with_private_lorebook_leaves_no_character(alice, bob, make_lorebook):
+    own = str(make_lorebook(alice, PRIVATE))
+    other = str(make_lorebook(bob, PRIVATE))
+
+    response = alice.client.post("/api/characters/", json={
+        "name": "Farera",
+        "lorebook_ids": [own, other],
+    })
+
+    assert response.status_code == 404
+    characters = alice.client.get("/api/characters/", params={"mine": True})
+    assert characters.status_code == 200
+    assert characters.json() == []
+
+
+def test_update_character_applies_lorebooks_with_other_changes(alice, bob, make_character, make_lorebook):
+    old = str(make_lorebook(alice, PRIVATE))
+    new = str(make_lorebook(alice, PRIVATE))
+    forbidden = str(make_lorebook(bob, PRIVATE))
+    path = f"/api/characters/{make_character(alice)}"
+
+    def linked_ids():
+        response = alice.client.get(f"{path}/lorebooks")
+        assert response.status_code == 200, response.text
+        return [book["id"] for book in response.json()]
+
+    assert alice.client.patch(path, json={"lorebook_ids": [old]}).status_code == 200
+    assert alice.client.patch(path, json={"name": "Farera"}).status_code == 200
+    assert linked_ids() == [old]
+
+    invalid = alice.client.patch(path, json={"name": "Cambio fallido", "lorebook_ids": [new, forbidden]})
+    assert invalid.status_code == 404
+    assert alice.client.get(path).json()["name"] == "Farera"
+    assert linked_ids() == [old]
+
+    saved = alice.client.patch(path, json={"name": "Farera del norte", "lorebook_ids": [new, new]})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["name"] == "Farera del norte"
+    assert linked_ids() == [new]
+
+    assert alice.client.patch(path, json={"lorebook_ids": []}).status_code == 200
+    assert linked_ids() == []

@@ -1,16 +1,12 @@
-import { LoadMoreButton } from './LoadMoreButton';
+import { CharacterCatalogDescription } from './CharacterCatalogDescription';
+import { CharacterLorebookPicker } from './CharacterLorebookPicker';
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Upload, BookOpen, Check, Loader2 } from 'lucide-react';
+import { X, Camera, ChevronDown, Eye, Maximize2, Minimize2 } from 'lucide-react';
 import type { CharacterRead, CharacterCreate, CharacterUpdate } from '../types/character';
 import { useTags } from '../hooks/useTags';
-import { useLorebooks } from '../hooks/useLorebooks';
 import { useAuthStore } from '../store/authStore';
 import type { LorebookRead } from '../types/lorebook';
-import {
-  useCharacterLorebooks,
-  useLinkCharacterLorebook,
-  useUnlinkCharacterLorebook,
-} from '../hooks/useCharacters';
+import { useCharacterLorebooks } from '../hooks/useCharacters';
 
 interface CharacterFormModalProps {
   isOpen: boolean;
@@ -18,9 +14,49 @@ interface CharacterFormModalProps {
   onSubmit: (data: CharacterCreate | CharacterUpdate, avatarFile?: File) => void;
   character?: CharacterRead | null;
   isPending: boolean;
+  saveError?: string;
 }
 
-export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPending }: CharacterFormModalProps) {
+type ExpandableTextFieldProps = React.ComponentPropsWithoutRef<'textarea'> & {
+  id: string;
+  label: string;
+  hint?: string;
+  compactHeight?: string;
+};
+
+function ExpandableTextField({ id, label, hint, compactHeight = 'h-24', ...props }: ExpandableTextFieldProps) {
+  const [expanded, setExpanded] = useState(false);
+  const SizeIcon = expanded ? Minimize2 : Maximize2;
+  const action = expanded ? 'Reducir' : 'Ampliar';
+
+  return (
+    <div className="min-w-0 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className="text-xs font-mono uppercase tracking-widest text-muted">{label}</label>
+        <button
+          type="button"
+          aria-label={`${action} ${label.toLowerCase()}`}
+          aria-controls={id}
+          aria-expanded={expanded}
+          title={action}
+          onClick={() => setExpanded(previous => !previous)}
+          className="shrink-0 rounded p-1.5 text-muted hover:bg-white/5 hover:text-warm focus-visible:outline-2 focus-visible:outline-bronze"
+        >
+          <SizeIcon size={15} aria-hidden="true" />
+        </button>
+      </div>
+      {hint && <p id={`${id}-help`} className="text-xs leading-relaxed text-muted">{hint}</p>}
+      <textarea
+        {...props}
+        id={id}
+        aria-describedby={hint ? `${id}-help` : undefined}
+        className={`${expanded ? 'h-80 max-h-[55dvh]' : compactHeight} block w-full resize-none overflow-y-auto rounded border border-white/10 bg-base px-3 py-2 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:outline-none custom-scrollbar`}
+      />
+    </div>
+  );
+}
+
+export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPending, saveError }: CharacterFormModalProps) {
   const [formData, setFormData] = useState({
     name: '',
     short_description: '',
@@ -34,17 +70,12 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
   });
 
   const { data: allTags } = useTags();
-  // Los tuyos + los públicos de otros usuarios
-  const {
-    items: availableLorebooks, hasMore: hasMoreLorebooks, isLoadingMore: isLoadingMoreLorebooks, loadMore: loadMoreLorebooks,
-  } = useLorebooks({ includePublic: true });
   const currentUserId = useAuthStore((s) => s.user?.id);
 
   // Only fetch existing lorebooks when editing an existing character
-  const { data: linkedLorebooks } = useCharacterLorebooks(character?.id);
-  const linkLorebook = useLinkCharacterLorebook();
-  const unlinkLorebook = useUnlinkCharacterLorebook();
+  const { data: linkedLorebooks, isLoading: isLoadingLinkedLorebooks } = useCharacterLorebooks(character?.id);
 
+  const [draftLorebooks, setDraftLorebooks] = useState<LorebookRead[] | null>(null);
   const [avatarFile, setAvatarFile] = useState<File | undefined>();
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -74,27 +105,27 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
         setPreviewUrl(null);
       }
       setAvatarFile(undefined);
+      setDraftLorebooks(null);
     }
   }, [isOpen, character]);
 
+  useEffect(() => {
+    if (previewUrl?.startsWith('blob:')) {
+      return () => URL.revokeObjectURL(previewUrl);
+    }
+  }, [previewUrl, isOpen]);
+
   if (!isOpen) return null;
 
-  const linkedLorebookIds = new Set((linkedLorebooks ?? []).map(lb => lb.id));
-  // Un lorebook ajeno vinculado que su dueño volvió privado ya no sale en el listado:
-  // lo añadimos igualmente para que se pueda desvincular.
-  const availableIds = new Set(availableLorebooks.map(lb => lb.id));
-  const allLorebooks: LorebookRead[] = [
-    ...availableLorebooks,
-    ...(linkedLorebooks ?? []).filter(lb => !availableIds.has(lb.id)),
-  ];
+  const selectedLorebooks = draftLorebooks ?? linkedLorebooks ?? [];
 
-  const handleLorebookToggle = (lorebookId: string) => {
-    if (!character?.id) return; // can only link after character is created
-    if (linkedLorebookIds.has(lorebookId)) {
-      unlinkLorebook.mutate({ characterId: character.id, lorebookId });
-    } else {
-      linkLorebook.mutate({ characterId: character.id, lorebookId });
-    }
+  const handleLorebookToggle = (lorebook: LorebookRead) => {
+    setDraftLorebooks(draft => {
+      const books = draft ?? linkedLorebooks ?? [];
+      return books.some(book => book.id === lorebook.id)
+        ? books.filter(book => book.id !== lorebook.id)
+        : [...books, lorebook];
+    });
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
@@ -124,275 +155,210 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit(formData, avatarFile);
+    const lorebookIds = draftLorebooks?.map(book => book.id);
+    onSubmit({ ...formData, lorebook_ids: character ? lorebookIds : lorebookIds ?? [] }, avatarFile);
   };
-
-  const isLorebookPending = linkLorebook.isPending || unlinkLorebook.isPending;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-base/80 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-surface border border-white/10 rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200">
+      <div className="bg-surface border border-white/10 rounded-xl shadow-2xl w-full max-w-5xl max-h-[90dvh] flex flex-col animate-in zoom-in-95 duration-200">
         <div className="flex items-center justify-between p-6 border-b border-white/5">
           <h2 className="text-2xl font-display text-warm">
             {character ? 'Editar Personaje' : 'Nuevo Personaje'}
           </h2>
-          <button onClick={onClose} className="text-muted hover:text-warm transition-colors">
+          <button type="button" aria-label="Cerrar formulario" onClick={onClose} className="text-muted hover:text-warm transition-colors">
             <X size={24} />
           </button>
         </div>
 
-        <div className="p-6 overflow-y-auto flex-1 custom-scrollbar">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 custom-scrollbar">
           <form id="character-form" onSubmit={handleSubmit} className="space-y-6">
             
-            {/* Avatar */}
-            <div className="flex flex-col items-center mb-6">
-              <div 
-                onClick={() => fileInputRef.current?.click()}
-                className="w-24 h-24 rounded-full border-2 border-dashed border-white/20 flex items-center justify-center cursor-pointer hover:border-bronze hover:bg-bronze/5 transition-all overflow-hidden relative group"
-              >
-                {previewUrl ? (
-                  <>
-                    <img src={previewUrl} alt="Preview" className="w-full h-full object-cover" />
-                    <div className="absolute inset-0 bg-base/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Upload size={20} className="text-warm" />
-                    </div>
-                  </>
-                ) : (
-                  <div className="text-muted flex flex-col items-center">
-                    <Upload size={20} className="mb-1 group-hover:text-bronze" />
-                    <span className="text-[10px] uppercase tracking-wider group-hover:text-bronze">Avatar</span>
-                  </div>
-                )}
+            <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:items-start">
+              <div className="min-w-0 space-y-4">
+                <button
+                  type="button"
+                  aria-label={previewUrl ? 'Cambiar foto del personaje' : 'Subir foto del personaje'}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="group relative flex aspect-[3/4] w-full max-w-[18rem] mx-auto items-center justify-center overflow-hidden rounded-lg border border-dashed border-white/20 bg-base hover:border-bronze focus-visible:outline-2 focus-visible:outline-bronze md:max-w-none"
+                >
+                  {previewUrl ? (
+                    <>
+                      <img src={previewUrl} alt="Foto del personaje" className="h-full w-full object-cover object-top" />
+                      <span className="absolute inset-x-0 bottom-0 bg-base/80 px-3 py-2 text-sm text-warm">Cambiar foto</span>
+                    </>
+                  ) : (
+                    <span className="flex flex-col items-center gap-2 text-sm text-muted group-hover:text-bronze">
+                      <Camera size={24} aria-hidden="true" />
+                      Subir foto
+                    </span>
+                  )}
+                </button>
+                <input type="file" ref={fileInputRef} onChange={handleFileChange} accept="image/*" className="hidden" />
+
+                <div className="rounded-lg border border-white/10 p-3">
+                  <ExpandableTextField
+                    id="description"
+                    name="description"
+                    label="Descripción detallada"
+                    hint="Solo para la ficha del catálogo. Puedes usar Markdown."
+                    compactHeight="h-40"
+                    value={formData.description}
+                    onChange={handleChange}
+                    placeholder="Presenta tu personaje a quienes visiten su ficha."
+                  />
+                </div>
               </div>
-              <input 
-                type="file" 
-                ref={fileInputRef} 
-                onChange={handleFileChange} 
-                accept="image/*" 
-                className="hidden" 
-              />
-            </div>
 
-            {/* Name */}
-            <div className="space-y-2">
-              <label htmlFor="name" className="block text-xs font-mono tracking-widest uppercase text-muted">Nombre <span className="text-rust">*</span></label>
-              <input
-                type="text"
-                id="name"
-                name="name"
-                required
-                value={formData.name}
-                onChange={handleChange}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all"
-                placeholder="Ej. Elminster Aumar"
-              />
-            </div>
-
-            {/* Short description */}
-            <div className="space-y-2">
-              <label htmlFor="short_description" className="block text-xs font-mono tracking-widest uppercase text-muted">Descripción Breve</label>
-              <input
-                type="text"
-                id="short_description"
-                name="short_description"
-                value={formData.short_description}
-                onChange={handleChange}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all"
-                placeholder="Un poderoso archimago..."
-              />
-            </div>
-
-            {/* Description */}
-            <div className="space-y-2">
-              <label htmlFor="description" className="block text-xs font-mono tracking-widest uppercase text-muted">Descripción Detallada (Contexto)</label>
-              <textarea
-                id="description"
-                name="description"
-                value={formData.description}
-                onChange={handleChange}
-                rows={4}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all resize-y"
-                placeholder="Historia detallada del personaje, sus motivaciones, secretos y cómo interactúa con el mundo."
-              />
-            </div>
-
-            {/* Personality */}
-            <div className="space-y-2">
-              <label htmlFor="personality" className="block text-xs font-mono tracking-widest uppercase text-muted">Personalidad</label>
-              <textarea
-                id="personality"
-                name="personality"
-                value={formData.personality}
-                onChange={handleChange}
-                rows={3}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all resize-y"
-                placeholder="Sabio, paciente, pero no tolera a los necios."
-              />
-            </div>
-
-            {/* Scenario */}
-            <div className="space-y-2">
-              <label htmlFor="scenario" className="block text-xs font-mono tracking-widest uppercase text-muted">Escenario (Contexto)</label>
-              <textarea
-                id="scenario"
-                name="scenario"
-                value={formData.scenario}
-                onChange={handleChange}
-                rows={3}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all resize-y"
-                placeholder="Te encuentras en la torre del archimago en el Valle de la Sombra."
-              />
-            </div>
-
-            {/* First message */}
-            <div className="space-y-2">
-              <label htmlFor="first_message" className="block text-xs font-mono tracking-widest uppercase text-muted">Primer Mensaje (Saludo)</label>
-              <textarea
-                id="first_message"
-                name="first_message"
-                value={formData.first_message}
-                onChange={handleChange}
-                rows={4}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all resize-y"
-                placeholder="*El anciano levanta la vista de su pergamino* Adelante, viajero. ¿Qué te trae a mi santuario?"
-              />
-            </div>
-
-            {/* Example dialogue */}
-            <div className="space-y-2">
-              <label htmlFor="example_dialogue" className="block text-xs font-mono tracking-widest uppercase text-muted">Diálogo de Ejemplo (Opcional)</label>
-              <textarea
-                id="example_dialogue"
-                name="example_dialogue"
-                value={formData.example_dialogue}
-                onChange={handleChange}
-                rows={4}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all resize-y font-mono text-xs"
-                placeholder={"{{user}}: Hola.\n{{char}}: *Sonríe levemente* Saludos.\n{{user}}: ¿Qué haces?\n{{char}}: Simplemente observo las estrellas."}
-              />
-            </div>
-
-            {/* Visibility */}
-            <div className="space-y-2">
-              <label htmlFor="visibility" className="block text-xs font-mono tracking-widest uppercase text-muted">Visibilidad</label>
-              <select
-                id="visibility"
-                name="visibility"
-                value={formData.visibility}
-                onChange={handleChange}
-                className="w-full bg-base border border-white/10 rounded px-4 py-3 font-body text-sm text-warm focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all appearance-none"
-              >
-                <option value="private">Privado (Solo tú)</option>
-                <option value="unlisted">Oculto (Solo con enlace)</option>
-                <option value="public">Público (Visible en el catálogo)</option>
-              </select>
-            </div>
-
-            {/* Tags */}
-            <div className="space-y-3">
-              <label className="block text-xs font-mono tracking-widest uppercase text-muted">Etiquetas</label>
-              <div className="flex flex-wrap gap-2">
-                {allTags?.map(tag => {
-                  const isSelected = formData.tag_ids.includes(tag.id);
-                  return (
-                    <button
-                      key={tag.id}
-                      type="button"
-                      onClick={() => handleTagToggle(tag.id)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-body transition-colors border ${
-                        isSelected 
-                        ? 'bg-bronze text-base border-bronze' 
-                        : 'bg-transparent text-muted border-white/10 hover:border-bronze/50 hover:text-warm'
-                      }`}
-                    >
-                      {tag.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Lorebooks — only when editing an existing character */}
-            {character?.id && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2 text-xs font-mono tracking-widest uppercase text-muted">
-                    <BookOpen size={12} />
-                    Lorebooks vinculados
-                    {isLorebookPending && <Loader2 size={12} className="animate-spin text-bronze" />}
-                  </label>
-                  <span className="text-[10px] text-muted">{linkedLorebookIds.size} vinculado{linkedLorebookIds.size !== 1 ? 's' : ''}</span>
+              <div className="min-w-0 space-y-4">
+                {/* Name */}
+                <div className="space-y-2">
+                  <label htmlFor="name" className="block text-xs font-mono tracking-widest uppercase text-muted">Nombre <span className="text-rust">*</span></label>
+                  <input
+                    type="text"
+                    id="name"
+                    name="name"
+                    required
+                    value={formData.name}
+                    onChange={handleChange}
+                    className="w-full bg-base border border-white/10 rounded px-3 py-2 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all"
+                    placeholder="Ej. Elminster Aumar"
+                  />
                 </div>
 
-                {allLorebooks.length > 0 ? (
-                  <div className="grid grid-cols-1 gap-2">
-                    {allLorebooks.map(lb => {
-                      const isLinked = linkedLorebookIds.has(lb.id);
-                      const isOthers = lb.user_id !== currentUserId;
-                      const isUnavailable = isOthers && lb.visibility === 'private';
+                {/* Short description */}
+                <div className="space-y-2">
+                  <label htmlFor="short_description" className="block text-xs font-mono tracking-widest uppercase text-muted">Descripción breve</label>
+                  <input
+                    type="text"
+                    id="short_description"
+                    name="short_description"
+                    value={formData.short_description}
+                    onChange={handleChange}
+                    className="w-full bg-base border border-white/10 rounded px-3 py-2 font-body text-sm text-warm placeholder:text-muted/50 focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all"
+                    placeholder="Un poderoso archimago..."
+                  />
+                </div>
+
+                {/* Personality */}
+                <ExpandableTextField
+                  id="personality"
+                  name="personality"
+                  label="Personalidad"
+                  value={formData.personality}
+                  onChange={handleChange}
+                  placeholder="Sabio, paciente, pero no tolera a los necios."
+                />
+
+                {/* Scenario */}
+                <ExpandableTextField
+                  id="scenario"
+                  name="scenario"
+                  label="Escenario"
+                  value={formData.scenario}
+                  onChange={handleChange}
+                  placeholder="Te encuentras en la torre del archimago en el Valle de la Sombra."
+                />
+
+                {/* First message */}
+                <ExpandableTextField
+                  id="first_message"
+                  name="first_message"
+                  label="Primer mensaje"
+                  value={formData.first_message}
+                  onChange={handleChange}
+                  placeholder="*El anciano levanta la vista de su pergamino* Adelante, viajero. ¿Qué te trae a mi santuario?"
+                />
+
+                {/* Example dialogue */}
+                <ExpandableTextField
+                  id="example_dialogue"
+                  name="example_dialogue"
+                  label="Ejemplos de diálogo"
+                  value={formData.example_dialogue}
+                  onChange={handleChange}
+                  placeholder={"{{user}}: Hola.\n{{char}}: *Sonríe levemente* Saludos.\n{{user}}: ¿Qué haces?\n{{char}}: Simplemente observo las estrellas."}
+                />
+
+                {/* Tags */}
+                <div className="space-y-3">
+                  <label className="block text-xs font-mono tracking-widest uppercase text-muted">Etiquetas</label>
+                  <div className="flex flex-wrap gap-2">
+                    {allTags?.map(tag => {
+                      const isSelected = formData.tag_ids.includes(tag.id);
                       return (
                         <button
-                          key={lb.id}
+                          key={tag.id}
                           type="button"
-                          onClick={() => handleLorebookToggle(lb.id)}
-                          disabled={isLorebookPending}
-                          className={`w-full flex items-center justify-between px-4 py-3 rounded-lg border text-left transition-all disabled:opacity-60 ${
-                            isLinked
-                              ? 'bg-bronze/10 border-bronze/40 text-warm'
-                              : 'bg-base/50 border-white/8 text-muted hover:border-white/20 hover:text-warm'
+                          onClick={() => handleTagToggle(tag.id)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-body transition-colors border ${
+                            isSelected
+                              ? 'bg-bronze text-base border-bronze'
+                              : 'bg-transparent text-muted border-white/10 hover:border-bronze/50 hover:text-warm'
                           }`}
                         >
-                          <div className="flex items-center gap-3">
-                            <BookOpen size={14} className={isLinked ? 'text-bronze' : 'text-muted/50'} />
-                            <div>
-                              <p className="text-sm font-body font-medium flex items-center gap-2">
-                                {lb.name}
-                                {isOthers && (
-                                  <span className={`text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded border ${
-                                    isUnavailable ? 'border-rust/40 text-rust' : 'border-bronze/30 text-bronze'
-                                  }`}>
-                                    {isUnavailable ? 'Ya no disponible' : 'Público · otro autor'}
-                                  </span>
-                                )}
-                              </p>
-                              {lb.description && (
-                                <p className="text-[11px] text-muted mt-0.5 truncate max-w-xs">{lb.description}</p>
-                              )}
-                            </div>
-                          </div>
-                          <div className={`w-5 h-5 rounded border flex items-center justify-center flex-shrink-0 transition-all ${
-                            isLinked ? 'bg-bronze border-bronze' : 'border-white/20'
-                          }`}>
-                            {isLinked && <Check size={12} className="text-base" />}
-                          </div>
+                          {tag.name}
                         </button>
                       );
                     })}
                   </div>
-                ) : (
-                  <div className="text-center py-6 border border-dashed border-white/8 rounded-lg">
-                    <BookOpen size={20} className="mx-auto mb-2 text-muted/40" />
-                    <p className="text-xs text-muted">No hay lorebooks disponibles todavía.</p>
-                  </div>
-                )}
-                <LoadMoreButton hasMore={hasMoreLorebooks} isLoading={isLoadingMoreLorebooks} onClick={loadMoreLorebooks} />
-                <p className="text-[10px] text-muted">Los lorebooks vinculados se inyectarán semánticamente en todos los chats con este personaje.</p>
-              </div>
-            )}
+                </div>
 
-            {/* New character hint */}
-            {!character?.id && (
-              <div className="flex items-start gap-2 bg-white/3 rounded p-3 border border-white/5">
-                <BookOpen size={13} className="text-muted mt-0.5 shrink-0" />
-                <p className="text-[11px] text-muted">
-                  Podrás vincular Lorebooks al personaje después de crearlo, editándolo desde la tarjeta del personaje.
-                </p>
+                {/* Visibility */}
+                <div className="space-y-2">
+                  <label htmlFor="visibility" className="block text-xs font-mono tracking-widest uppercase text-muted">Visibilidad</label>
+                  <select
+                    id="visibility"
+                    name="visibility"
+                    value={formData.visibility}
+                    onChange={handleChange}
+                    className="w-full bg-base border border-white/10 rounded px-3 py-2 font-body text-sm text-warm focus:border-bronze focus:ring-1 focus:ring-bronze outline-none transition-all appearance-none"
+                  >
+                    <option value="private">Privado (Solo tú)</option>
+                    <option value="unlisted">Oculto (Solo con enlace)</option>
+                    <option value="public">Público (Visible en el catálogo)</option>
+                  </select>
+                </div>
+
+                <CharacterLorebookPicker
+                  key={character?.id ?? 'new-character'}
+                  selected={selectedLorebooks}
+                  onToggle={handleLorebookToggle}
+                  userId={currentUserId}
+                  disabled={isLoadingLinkedLorebooks || isPending}
+                />
               </div>
-            )}
+            </div>
+
+            <details className="group rounded-lg border border-white/10 bg-base/40">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium text-warm hover:text-bronze [&::-webkit-details-marker]:hidden">
+                <Eye size={17} aria-hidden="true" />
+                Vista previa del catálogo
+                <ChevronDown size={16} aria-hidden="true" className="ml-auto transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="mx-4 mb-4 grid gap-4 rounded-lg border border-white/10 bg-surface p-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:items-start">
+                <div className="flex aspect-[3/4] w-full max-w-[10rem] items-center justify-center overflow-hidden rounded-md bg-base text-muted">
+                  {previewUrl ? (
+                    <img src={previewUrl} alt="Foto en la ficha del catálogo" className="h-full w-full object-cover object-top" />
+                  ) : (
+                    <Camera size={24} aria-label="Sin foto" />
+                  )}
+                </div>
+                <div className="min-w-0 space-y-3">
+                  <h3 className="font-display text-xl text-warm break-words">{formData.name.trim() || 'Nombre del personaje'}</h3>
+                  {formData.description.trim() ? (
+                    <CharacterCatalogDescription>{formData.description}</CharacterCatalogDescription>
+                  ) : (
+                    <p className="text-sm text-muted">La descripción detallada aparecerá aquí.</p>
+                  )}
+                </div>
+              </div>
+            </details>
+            {saveError && <p role="alert" className="text-sm text-rust">{saveError}</p>}
           </form>
         </div>
 
-        <div className="p-6 border-t border-white/5 bg-surface/50 flex justify-end space-x-4">
+        <div className="flex flex-wrap justify-end gap-3 border-t border-white/5 bg-surface/50 p-4 sm:p-6">
           <button
             type="button"
             onClick={onClose}

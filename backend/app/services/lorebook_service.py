@@ -8,9 +8,15 @@ from app.schemas.lorebook_schema import LorebookCreate, LorebookUpdate
 from app.schemas.lorebook_entry_schema import LorebookEntryCreate, LorebookEntryUpdate, LorebookEntryRead
 from app.repositories import lorebook_repository, chroma_repository
 from app.core.exceptions import AppException
-from app.core.pagination import Page, paginate
+from app.core.pagination import Page, like_pattern, paginate
 
-def get_lorebooks(session: Session, user_id: uuid.UUID, page: Page, include_public: bool = False) -> list:
+def get_lorebooks(
+    session: Session,
+    user_id: uuid.UUID,
+    page: Page,
+    include_public: bool = False,
+    q: str | None = None,
+) -> list:
     """Los lorebooks del usuario; con include_public, también los públicos de otros usuarios
     (los no listados nunca aparecen en listados: solo se usan si se conoce el id).
     Ordenados por nombre."""
@@ -20,6 +26,8 @@ def get_lorebooks(session: Session, user_id: uuid.UUID, page: Page, include_publ
         )
     else:
         statement = select(Lorebook).where(Lorebook.user_id == user_id)
+    if q and q.strip():
+        statement = statement.where(Lorebook.name.ilike(like_pattern(q.strip()), escape="\\"))
     statement = statement.order_by(func.lower(Lorebook.name), Lorebook.id)
     lbs = list(session.exec(paginate(statement, page)).all())
 
