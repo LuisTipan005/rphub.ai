@@ -49,6 +49,28 @@
   }
 }
 
+@utility chat-markdown {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+
+  & :where(pre) {
+    max-inline-size: 100%;
+    white-space: pre;
+    overflow-wrap: normal;
+  }
+
+  & :where(img) {
+    max-inline-size: 100%;
+    height: auto;
+    border-radius: 0.5rem;
+  }
+
+  & :where(hr) {
+    margin-block: 1em;
+    border-color: rgb(255 255 255 / 0.15);
+  }
+}
+
 @utility animate-in {
   animation: fadeIn 0.5s ease-out forwards;
 }

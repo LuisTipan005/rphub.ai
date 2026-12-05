@@ -4,11 +4,10 @@ import type { ScenarioRead, ScenarioCreate, ScenarioUpdate } from "../types/scen
 import type { LorebookRead } from "../types/lorebook";
 import { usePaginatedList } from "./usePaginatedList";
 
-export function useScenarios() {
+export function useScenarios(scope?: 'mine' | 'public') {
   const queryClient = useQueryClient();
 
-  // Las tuyas y las públicas, más nuevas primero (paginado: antes solo se veían 20)
-  const list = usePaginatedList<ScenarioRead>(["scenarios", "list"], "/scenarios/", {}, { staleTime: 5 * 60 * 1000 });
+  const list = usePaginatedList<ScenarioRead>(["scenarios", "list"], "/scenarios/", { scope }, { staleTime: 5 * 60 * 1000 });
 
   const createScenarioMutation = useMutation({
     mutationFn: async (scenario: ScenarioCreate) => {

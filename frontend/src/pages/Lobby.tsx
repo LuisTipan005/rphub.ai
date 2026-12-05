@@ -1,20 +1,23 @@
 import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { isAxiosError } from 'axios';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useScenario } from '../hooks/useScenarios';
 import { useCharacter } from '../hooks/useCharacters';
-import { usePersonas } from '../hooks/usePersonas';
+import { useCreatePersona, usePersonas } from '../hooks/usePersonas';
 import { useMissionRuns, useStartMission } from '../hooks/useMissions';
-import { client } from '../lib/api/client';
 import { CharacterSelectModal } from '../components/CharacterSelectModal';
 import { ArrowLeft, Target, Users, Play, Loader } from 'lucide-react';
 
 export default function Lobby() {
   const { scenarioId } = useParams<{ scenarioId: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const backPath = searchParams.get('from') === 'settings' ? '/settings?tab=misiones' : '/scenarios';
   
   const { scenario, isLoading: isLoadingScenarios } = useScenario(scenarioId ?? '');
   const { data: personas = [] } = usePersonas();
   const startMission = useStartMission();
+  const createPersona = useCreatePersona();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
@@ -43,8 +46,7 @@ export default function Lobby() {
       // Sin persona todavía (usuario nuevo): se crea una, como al empezar un chat normal
       let personaId = (personas.find(p => p.is_default) || personas[0])?.id;
       if (!personaId) {
-        const created = await client.post('/personas/', { name: 'Player' });
-        personaId = created.data.id as string;
+        personaId = (await createPersona.mutateAsync({ name: 'Player', is_default: false })).id;
       }
 
       const { chat } = await startMission.mutateAsync({
@@ -53,8 +55,9 @@ export default function Lobby() {
         persona_id: personaId,
       });
       navigate(`/chats/${chat.id}`);
-    } catch {
-      setStartError('No se pudo empezar la partida. Inténtalo de nuevo.');
+    } catch (error) {
+      const message = isAxiosError<{ error?: { message?: string } }>(error) ? error.response?.data?.error?.message : undefined;
+      setStartError(message ?? 'No se pudo empezar la partida. Inténtalo de nuevo.');
       setIsStarting(false);
     }
   };
@@ -71,7 +74,7 @@ export default function Lobby() {
     return (
       <div className="flex h-screen bg-base items-center justify-center flex-col text-muted">
         <p className="text-xl mb-4">Escenario no encontrado</p>
-        <button onClick={() => navigate('/scenarios')} className="text-primary hover:underline">Volver a Misiones</button>
+        <button onClick={() => navigate(backPath)} className="text-primary hover:underline">Volver a Misiones</button>
       </div>
     );
   }
@@ -84,7 +87,7 @@ export default function Lobby() {
       {/* Header */}
       <header className="flex-none h-16 border-b border-tile bg-base/80 backdrop-blur flex items-center px-6 relative z-10">
         <button 
-          onClick={() => navigate('/scenarios')}
+          onClick={() => navigate(backPath)}
           className="flex items-center gap-2 text-muted hover:text-foreground transition-colors text-sm font-medium"
         >
           <ArrowLeft size={16} /> Volver

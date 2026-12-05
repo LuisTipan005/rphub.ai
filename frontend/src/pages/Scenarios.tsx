@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Edit2, Trash2, Map, Play, CheckCircle2, Users } from 'lucide-react';
+import { useMutedWords } from '../hooks/useMutedWords';
 import { useScenarios } from '../hooks/useScenarios';
 import { useMissionRuns, type MissionRun, type MissionStatus } from '../hooks/useMissions';
 import { ScenarioFormModal } from '../components/ScenarioFormModal';
@@ -60,15 +61,14 @@ function RunCard({ run }: { run: MissionRun }) {
   );
 }
 
-export default function Scenarios() {
+export default function Scenarios({ mine = false }: { mine?: boolean }) {
   const currentUserId = useAuthStore(state => state.user?.id);
   const {
-    scenarios, isLoading, hasMore, isLoadingMore, loadMore,
+    scenarios: matchingScenarios, isLoading, hasMore, isLoadingMore, loadMore,
     createScenario, isCreating, updateScenario, isUpdating, deleteScenario,
-  } = useScenarios();
-
-  const [runsTab, setRunsTab] = useState<MissionStatus>('in_progress');
-  const runs = useMissionRuns({ status: runsTab });
+  } = useScenarios(mine ? 'mine' : 'public');
+  const { isMuted } = useMutedWords();
+  const scenarios = mine ? matchingScenarios : matchingScenarios.filter(mission => !isMuted(mission.name, mission.objective, mission.opening_scenario));
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingScenario, setEditingScenario] = useState<ScenarioRead | null>(null);
@@ -96,67 +96,30 @@ export default function Scenarios() {
   };
 
   return (
-    <div className="animate-in fade-in duration-700 p-6 md:p-8 space-y-12">
+    <div className={`animate-in fade-in duration-700 space-y-8 ${mine ? '' : 'p-6 md:p-8'}`}>
       <header className="flex flex-wrap justify-between items-end gap-4">
         <div>
           <h1 className="text-3xl font-display text-foreground flex items-center gap-3">
             <Map className="text-primary" size={28} aria-hidden="true" />
-            Misiones
+            {mine ? 'Mis misiones' : 'Misiones'}
           </h1>
           <p className="text-muted mt-1 font-body text-sm max-w-2xl">
-            Aventuras con un objetivo, aparte de tus chats. Elige una misión y juégala con cualquier personaje del catálogo:
-            de él solo se usan su nombre y su personalidad. Tú decides cuándo termina.
+            {mine ? 'Gestiona las misiones que creaste.' : 'Explora las misiones públicas y elige un personaje para jugarlas.'}
           </p>
         </div>
-        <button
+        {mine ? <button
           type="button"
           onClick={() => handleOpenModal()}
           className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary-hover border border-primary/30 hover:bg-primary hover:text-ink transition-colors rounded-md text-sm font-medium"
         >
           <Plus size={16} aria-hidden="true" />
           <span>Crear Misión</span>
-        </button>
+        </button> : <Link to="/settings?tab=misiones" className="rounded-lg border border-white/10 px-4 py-2 text-sm hover:border-primary/60">Mis misiones</Link>}
       </header>
-
-      {/* Tus partidas */}
-      <section aria-labelledby="runs-title" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="runs-title" className="font-display text-xl text-foreground">Tus partidas</h2>
-          <div role="tablist" aria-label="Estado de las partidas" className="flex gap-1 rounded-md border border-white/10 bg-surface p-1">
-            {RUN_TABS.map(tab => (
-              <button
-                key={tab.value}
-                type="button"
-                role="tab"
-                aria-selected={runsTab === tab.value}
-                onClick={() => setRunsTab(tab.value)}
-                className={`rounded px-3 py-1 text-xs font-medium transition-colors ${
-                  runsTab === tab.value ? 'bg-tile text-foreground' : 'text-muted hover:text-foreground'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {runs.isLoading ? (
-          <p className="text-sm text-muted">Cargando partidas…</p>
-        ) : runs.items.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-muted">
-            {RUN_TABS.find(t => t.value === runsTab)?.empty}
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            {runs.items.map(run => <RunCard key={run.chat_id} run={run} />)}
-          </div>
-        )}
-        <LoadMoreButton hasMore={runs.hasMore} isLoading={runs.isLoadingMore} onClick={runs.loadMore} />
-      </section>
 
       {/* Misiones disponibles */}
       <section aria-labelledby="missions-title" className="space-y-4">
-        <h2 id="missions-title" className="font-display text-xl text-foreground">Misiones disponibles</h2>
+        <h2 id="missions-title" className="font-display text-xl text-foreground">{mine ? 'Misiones creadas' : 'Misiones disponibles'}</h2>
 
         {isLoading ? (
           <div className="flex space-x-2 justify-center items-center h-48">
@@ -167,15 +130,7 @@ export default function Scenarios() {
         ) : scenarios.length === 0 ? (
           <div className="bg-surface/50 p-10 rounded-card border border-white/5 text-center max-w-lg mx-auto">
             <Map className="w-12 h-12 text-muted/30 mx-auto mb-4" aria-hidden="true" />
-            <h3 className="text-foreground font-display text-xl mb-2">No hay misiones</h3>
-            <p className="text-muted mb-6 font-body">Crea una misión: un escenario de apertura y un objetivo que cumplir con el personaje que elijas.</p>
-            <button
-              type="button"
-              onClick={() => handleOpenModal()}
-              className="px-6 py-2 bg-primary/20 text-primary-hover hover:bg-primary hover:text-ink transition-colors rounded-md text-sm font-medium border border-primary/30"
-            >
-              Crear Primera Misión
-            </button>
+            <p className="text-muted font-body">{mine ? 'Todavía no has creado misiones.' : 'Todavía no hay misiones públicas.'}</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -188,8 +143,8 @@ export default function Scenarios() {
                 >
                   <div className="flex justify-between items-start gap-3 mb-4">
                     <h3 className="text-xl font-display text-foreground/90 truncate">{scenario.name}</h3>
-                    {isOwner && (
-                      <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                    {mine && isOwner && (
+                      <div className="flex gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={() => handleOpenModal(scenario)}
@@ -229,7 +184,7 @@ export default function Scenarios() {
                       {!isOwner && <span className="inline-flex items-center gap-1 normal-case tracking-normal"><Users size={12} aria-hidden="true" /> otro autor</span>}
                     </span>
                     <Link
-                      to={`/scenarios/${scenario.id}/lobby`}
+                      to={`/scenarios/${scenario.id}/lobby${mine ? '?from=settings' : ''}`}
                       className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-primary-hover"
                     >
                       <Play size={14} className="fill-current" aria-hidden="true" />
@@ -252,5 +207,47 @@ export default function Scenarios() {
         isPending={isCreating || isUpdating}
       />
     </div>
+  );
+}
+
+export function MissionRuns() {
+  const [runsTab, setRunsTab] = useState<MissionStatus>('in_progress');
+  const runs = useMissionRuns({ status: runsTab });
+
+  return (
+    <section aria-labelledby="runs-title" className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="runs-title" className="font-display text-xl text-foreground">Tus partidas</h2>
+        <div role="tablist" aria-label="Estado de las partidas" className="flex gap-1 rounded-md border border-white/10 bg-surface p-1">
+          {RUN_TABS.map(tab => (
+            <button
+              key={tab.value}
+              type="button"
+              role="tab"
+              aria-selected={runsTab === tab.value}
+              onClick={() => setRunsTab(tab.value)}
+              className={`rounded px-3 py-1 text-xs font-medium transition-colors ${
+                runsTab === tab.value ? 'bg-tile text-foreground' : 'text-muted hover:text-foreground'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {runs.isLoading ? (
+        <p className="text-sm text-muted">Cargando partidas…</p>
+      ) : runs.items.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-muted">
+          {RUN_TABS.find(t => t.value === runsTab)?.empty}
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {runs.items.map(run => <RunCard key={run.chat_id} run={run} />)}
+        </div>
+      )}
+      <LoadMoreButton hasMore={runs.hasMore} isLoading={runs.isLoadingMore} onClick={runs.loadMore} />
+    </section>
   );
 }

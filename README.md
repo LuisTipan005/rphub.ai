@@ -92,6 +92,8 @@ Qué cubren:
 - [`test_upload_cleanup.py`](backend/tests/test_upload_cleanup.py): los avatares reemplazados o de entidades borradas se eliminan del disco. Nunca se borra la foto de otro usuario, ni un archivo fuera de su carpeta.
 - [`test_catalog_filters.py`](backend/tests/test_catalog_filters.py): filtro del catálogo por etiqueta y pestañas de Lorebooks (Todos, Vinculados, Globales). Las entradas de un lorebook público se pueden leer, pero solo su dueño las edita.
 - [`test_missions.py`](backend/tests/test_missions.py): las misiones son un modo aparte. Una partida empieza con la apertura de la misión, toma del personaje solo nombre y personalidad (más la persona del jugador), se retoma si ya está en curso y no aparece entre los chats normales ni en el feed. Al terminarla queda en solo lectura. Borrar una misión borra sus partidas.
+- [`test_datetimes.py`](backend/tests/test_datetimes.py): las fechas son `timestamptz` y siempre salen en UTC con zona, también en SQLite. Antes, con columnas sin zona, PostgreSQL las guardaba en la hora local del servidor y se leían con 5 horas de error en Ecuador.
+- [`test_feed.py`](backend/tests/test_feed.py): `GET /api/posts/feed` devuelve las publicaciones de todos los personajes en una sola petición, paginadas, con su personaje y los contadores. Cubre privacidad (privados y no listados), bloqueos, `mine` y que el número de consultas SQL no crezca con los posts.
 - [`test_cascade_deletion.py`](backend/tests/test_cascade_deletion.py): borrar un personaje borra sus chats, incluidos los de otros usuarios, con sus mensajes y memorias, y también sus posts, comentarios y likes. Conserva los lorebooks y las etiquetas. Borrar una persona borra sus chats y deja sus comentarios como anónimos.
 - [`test_access_control.py`](backend/tests/test_access_control.py): un usuario no puede leer variantes de mensajes ajenos. Comprueba la regla de los lorebooks (propio o no privado) al vincularlos a personajes, chats y escenarios, y que un lorebook que pasa a privado deja de llegar al prompt.
 - [`test_lorebook_visibility.py`](backend/tests/test_lorebook_visibility.py): publicar y despublicar lorebooks. Solo el dueño puede cambiar la visibilidad. Los públicos de otros usuarios aparecen en el listado, y los privados y ocultos no.
@@ -152,6 +154,7 @@ Todas las variables del backend están en [`backend/.env.example`](backend/.env.
 | `DATABASE_URL` | ✅ | Conexión a PostgreSQL, por ejemplo `postgresql://user:pass@localhost:5432/rphub`. |
 | `JWT_SECRET_KEY` | ✅ | Clave larga y aleatoria. Genera una con `python -c "import secrets; print(secrets.token_urlsafe(64))"`. |
 | `OPENROUTER_API_KEY` | ✅ | API key de OpenRouter. |
+| `SUPPORT_ADMIN_USER_IDS` | | UUID de las cuentas autorizadas para revisar reportes, separados por comas. Cada cuenta puede consultar su propio UUID en `GET /api/users/me`. |
 | `CORS_ALLOWED_ORIGINS` | | Orígenes del frontend separados por comas. Vacía por defecto. |
 | `REFRESH_COOKIE_SECURE` | | `true` por defecto. |
 | `RATE_LIMIT_ENABLED` | | `true` por defecto. Ver la sección "Límites de peticiones". |
@@ -172,7 +175,7 @@ La sesión se renueva con un refresh token guardado en esa cookie HttpOnly:
 - **En la base solo se guarda su hash SHA-256.** Una copia filtrada de la base no permite suplantar sesiones.
 - **Cambia en cada renovación (rotación).** Si llega un token ya sustituido, alguien lo copió: se revoca esa sesión y el usuario tiene que volver a iniciar sesión. Hay un margen de 30 segundos para que dos pestañas o peticiones que renuevan a la vez no se confundan con un robo.
 
-La cookie usa `SameSite=Lax`. Hospeda el frontend y la API en el mismo sitio para que el navegador envíe la cookie en las peticiones de renovación. En local, eso significa usar el mismo host en el navegador y en `VITE_API_URL`: `localhost` con `localhost`, no mezclado con `127.0.0.1`. En producción, usa HTTPS.
+La cookie usa `SameSite=Lax`. Hospeda el frontend y la API en el mismo sitio para que el navegador envíe la cookie en las peticiones de renovación. Con `npm run dev`, Vite encamina `/api` y `/uploads` a `VITE_API_URL`, así que el navegador usa el mismo origen para la página, las consultas y la cookie. Para compilaciones de producción, configura `VITE_API_URL` y usa HTTPS.
 
 ### Límites de peticiones
 
@@ -205,6 +208,22 @@ proceso se detiene, al consultar el chat se marca la generación como interrumpi
 cuando su último latido supera los 45 segundos. **Reintentar respuesta** genera una
 variante del mismo mensaje. El servidor no vuelve a enviar el mensaje del usuario ni
 reinicia generaciones interrumpidas automáticamente.
+
+### Lorebooks
+
+El editor guarda la foto y todas las entradas en una sola operación. Las entradas
+habilitadas son permanentes o se activan por palabras y frases completas, sin
+distinguir mayúsculas ni tildes. La profundidad indica cuántos mensajes del usuario
+se consultan, incluido el actual, y empieza en 3.
+
+La vista previa usa las entradas que estás editando. En el chat, los lorebooks
+vinculados y activos comparten un límite de 6000 caracteres de contexto. Primero
+se consideran las entradas permanentes y luego las coincidencias, ordenadas por
+prioridad dentro de cada grupo.
+
+El desplegable **Contexto del lorebook** conserva el registro de cada variante.
+Las entradas de versiones anteriores conservan su contenido. Las que quedaron sin
+claves muestran un aviso en el editor para elegir claves o marcarlas como permanentes.
 
 ## 🗄️ Migraciones
 

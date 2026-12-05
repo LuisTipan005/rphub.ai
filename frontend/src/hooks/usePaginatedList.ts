@@ -18,6 +18,7 @@ interface Options<T> {
 export interface PaginatedList<T> {
   items: T[];
   isLoading: boolean;
+  isError: boolean;
   hasMore: boolean;
   isLoadingMore: boolean;
   loadMore: () => void;
@@ -68,6 +69,7 @@ export function usePaginatedList<T>(
   return {
     items,
     isLoading: query.isLoading,
+    isError: query.isError,
     hasMore: query.hasNextPage,
     isLoadingMore: query.isFetchingNextPage,
     loadMore: () => void query.fetchNextPage(),

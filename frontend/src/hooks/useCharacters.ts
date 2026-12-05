@@ -7,16 +7,17 @@ import { usePaginatedList } from "./usePaginatedList";
  * Personajes visibles (públicos + los tuyos), más nuevos primero y paginados.
  * `q` busca en nombre y descripciones en el servidor; `mine` deja solo los tuyos.
  */
-export const useCharacters = ({ q, mine, tagId, enabled }: {
+export const useCharacters = ({ q, mine, publicOnly, tagId, enabled }: {
   q?: string;
   mine?: boolean;
+  publicOnly?: boolean;
   tagId?: string | null;
   enabled?: boolean;
 } = {}) =>
   usePaginatedList<CharacterRead>(
     ["characters", "list"],
     "/characters/",
-    { q: q?.trim() || undefined, mine: mine || undefined, tag_id: tagId || undefined },
+    { q: q?.trim() || undefined, mine: mine || undefined, public_only: publicOnly || undefined, tag_id: tagId || undefined },
     { enabled, staleTime: 5 * 60 * 1000 },
   );
 
@@ -40,8 +41,9 @@ export const useCreateCharacter = () => {
       const res = await client.post("/characters/", data);
       return res.data;
     },
-    onSuccess: () => {
+    onSuccess: (_, data) => {
       queryClient.invalidateQueries({ queryKey: ["characters"] });
+      if (data.lorebook_ids?.length) queryClient.invalidateQueries({ queryKey: ["lorebooks"] });
     },
   });
 };
@@ -53,8 +55,9 @@ export const useUpdateCharacter = () => {
       const res = await client.patch(`/characters/${id}`, data);
       return res.data;
     },
-    onSuccess: () => {
+    onSuccess: (_, { data }) => {
       queryClient.invalidateQueries({ queryKey: ["characters"] });
+      if (data.lorebook_ids != null) queryClient.invalidateQueries({ queryKey: ["lorebooks"] });
     },
   });
 };
@@ -71,6 +74,7 @@ export const useDeleteCharacter = () => {
       queryClient.invalidateQueries({ queryKey: ["characters"] });
       queryClient.invalidateQueries({ queryKey: ["chats"] });
       queryClient.invalidateQueries({ queryKey: ["posts"] });
+      queryClient.invalidateQueries({ queryKey: ["lorebooks"] });
     },
   });
 };
@@ -112,8 +116,11 @@ export const useLinkCharacterLorebook = () => {
       const res = await client.post(`/characters/${characterId}/lorebooks/${lorebookId}`);
       return res.data;
     },
-    onSuccess: (_, { characterId }) => {
-      queryClient.invalidateQueries({ queryKey: ["characters", characterId, "lorebooks"] });
+    onSuccess: async (_, { characterId }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["characters", characterId, "lorebooks"] }),
+        queryClient.invalidateQueries({ queryKey: ["lorebooks"] }),
+      ]);
     },
   });
 };
@@ -125,8 +132,11 @@ export const useUnlinkCharacterLorebook = () => {
       const res = await client.delete(`/characters/${characterId}/lorebooks/${lorebookId}`);
       return res.data;
     },
-    onSuccess: (_, { characterId }) => {
-      queryClient.invalidateQueries({ queryKey: ["characters", characterId, "lorebooks"] });
+    onSuccess: async (_, { characterId }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["characters", characterId, "lorebooks"] }),
+        queryClient.invalidateQueries({ queryKey: ["lorebooks"] }),
+      ]);
     },
   });
 };

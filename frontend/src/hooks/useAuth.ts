@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { client, restoreAccessToken } from "../lib/api/client";
+import { client, restoreAccessToken, sessionConflictNotice } from "../lib/api/client";
 import { useAuthStore } from "../store/authStore";
 import type { UserRead } from "../types/user";
 
@@ -28,7 +28,7 @@ export const useAuth = () => {
       auth.setUser(user);
       auth.setStatus("authenticated");
     } else if (user === null || error) {
-      auth.logout();
+      auth.logout(sessionConflictNotice(error));
     }
   }, [user, error]);
 };

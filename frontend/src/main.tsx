@@ -4,6 +4,7 @@ import App from './App.tsx'
 import './index.css'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter } from 'react-router-dom'
+import { useAuthStore } from './store/authStore'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -12,6 +13,10 @@ const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
     },
   },
+})
+
+useAuthStore.subscribe((state, previous) => {
+  if (previous.user && state.user?.id !== previous.user.id) queryClient.clear()
 })
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

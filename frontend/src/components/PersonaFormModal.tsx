@@ -11,9 +11,10 @@ interface PersonaFormModalProps {
   onSubmit: (data: PersonaCreate, file: File | null) => void;
   persona?: PersonaRead | null;
   isPending: boolean;
+  error?: string;
 }
 
-export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending }: PersonaFormModalProps) {
+export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending, error }: PersonaFormModalProps) {
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -72,6 +73,7 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
         </div>
 
         <div className="p-6 overflow-y-auto">
+          {error && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
           <form id="persona-form" onSubmit={(e) => {
               e.preventDefault();
               // Pass the file along with the form data to a custom event on the form, or via context.

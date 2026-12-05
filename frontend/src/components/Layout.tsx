@@ -1,9 +1,10 @@
-import { Outlet, NavLink, Link } from 'react-router-dom';
+import { Outlet, NavLink, Link, useMatch } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
 import { Book, Settings, Users, Menu, X, Compass, Rss, Map } from 'lucide-react';
 import { Suspense, useState } from 'react';
 import { useChats } from '../hooks/useChats';
 import { useCharacter } from '../hooks/useCharacters';
+import { SupportNotifications } from './SupportNotifications';
 import type { ChatRead } from '../types/chat';
 
 // helper to safely resolve image urls
@@ -15,6 +16,7 @@ const getImageUrl = (url: string | null | undefined) => {
 
 export default function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const isChat = !!useMatch('/chats/:chatId');
   const user = useAuthStore(state => state.user);
 
   // La primera página (los 50 chats más recientes) basta para los 10 de la barra lateral
@@ -40,8 +42,15 @@ export default function Layout() {
     { name: 'Lorebooks', href: '/lorebooks', icon: Book },
   ];
 
+  const content = (
+    <Suspense fallback={<div className="flex h-full items-center justify-center text-foreground/60">Cargando...</div>}>
+      <Outlet />
+    </Suspense>
+  );
+
   return (
-    <div className="flex h-screen bg-base text-foreground font-body overflow-hidden">
+    <div className={'flex bg-base text-foreground font-body ' + (isChat ? 'h-dvh overflow-clip' : 'h-screen overflow-hidden')}>
+      <SupportNotifications />
       {/* Mobile menu button */}
       <div className="lg:hidden fixed top-2.5 left-4 z-50">
         <button
@@ -58,7 +67,7 @@ export default function Layout() {
       {/* Sidebar */}
       <aside
         className={`${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-          } lg:translate-x-0 fixed inset-y-0 left-0 z-40 w-64 bg-surface/70 backdrop-blur-md border-r border-white/5 transition-transform duration-300 ease-in-out lg:static flex flex-col justify-between h-screen`}
+          } lg:translate-x-0 fixed inset-y-0 left-0 z-40 w-64 bg-surface/70 backdrop-blur-md border-r border-white/5 transition-transform duration-300 ease-in-out lg:static flex flex-col justify-between h-dvh lg:h-full`}
       >
         {/* Top Section */}
         <div className="flex-none">
@@ -127,15 +136,14 @@ export default function Layout() {
       </aside>
 
       {/* Main content pane */}
-      <main className="flex-1 overflow-y-auto w-full relative z-0 bg-transparent">
+      <main className={'relative z-0 w-full min-w-0 flex-1 bg-transparent ' +
+        (isChat ? 'flex min-h-0 flex-col overflow-clip' : 'overflow-y-auto')}>
         {/* Móvil: barra superior que deja sitio al botón del menú (antes tapaba los títulos) */}
-        <div className="lg:hidden sticky top-0 z-30 flex h-16 items-center border-b border-white/5 bg-base/90 pl-20 backdrop-blur-md">
+        <div className="lg:hidden sticky top-0 z-30 flex h-16 shrink-0 items-center border-b border-white/5 bg-base/90 pl-20 backdrop-blur-md">
           <span className="font-display text-xl text-foreground">RPHub.ai</span>
         </div>
         {/* Las páginas se cargan bajo demanda (React.lazy en App.tsx) */}
-        <Suspense fallback={<div className="h-full flex items-center justify-center text-foreground/60">Cargando...</div>}>
-          <Outlet />
-        </Suspense>
+        {isChat ? <div className="relative min-h-0 flex-1 overflow-clip">{content}</div> : content}
       </main>
       
       {/* Scrollbar styles to hide/make elegant standard scrollbars if needed */}

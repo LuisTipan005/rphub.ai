@@ -110,4 +110,19 @@ describe('interceptor de renovación de sesión', () => {
 
     expect(refresh).toHaveBeenCalledTimes(2);
   });
+
+  it('descarta una renovación de otra cuenta y conserva la identidad esperada de la pestaña', async () => {
+    const token = (sub: string) => `header.${btoa(JSON.stringify({ sub, exp: 1 }))}.signature`;
+    sessionStorage.setItem('rphub.tab-account-id', 'alice');
+    useAuthStore.setState({ accessToken: token('alice') });
+    handler = () => ({ status: 401 });
+    const refresh = vi.spyOn(axios, 'post').mockResolvedValue({ data: { access_token: token('bob') } });
+
+    await expect(client.get('/personas/')).rejects.toThrow('Esta pestaña tenía otra cuenta');
+    expect(refresh.mock.calls[0][2]).toMatchObject({ params: { expected_user_id: 'alice' } });
+    expect(seenAuthHeaders).toEqual([`Bearer ${token('alice')}`]);
+    expect(useAuthStore.getState()).toMatchObject({ accessToken: null, status: 'unauthenticated' });
+    expect(sessionStorage.getItem('rphub.tab-account-id')).toBe('alice');
+    sessionStorage.removeItem('rphub.tab-account-id');
+  });
 });

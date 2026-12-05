@@ -194,6 +194,214 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account-safety/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Blocks */
+        get: operations["list_blocks_api_account_safety_blocks_get"];
+        put?: never;
+        /** Block User */
+        post: operations["block_user_api_account_safety_blocks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account-safety/blocks/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unblock User */
+        delete: operations["unblock_user_api_account_safety_blocks__account_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account-safety/parental": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Parental */
+        get: operations["get_parental_api_account_safety_parental_get"];
+        /** Update Parental */
+        put: operations["update_parental_api_account_safety_parental_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account-safety/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Reports */
+        get: operations["my_reports_api_account_safety_reports_get"];
+        put?: never;
+        /** Submit Report */
+        post: operations["submit_report_api_account_safety_reports_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account-safety/reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Report */
+        get: operations["my_report_api_account_safety_reports__report_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account-safety/support/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Support Access */
+        get: operations["support_access_api_account_safety_support_access_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account-safety/support/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Support Notifications */
+        get: operations["support_notifications_api_account_safety_support_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account-safety/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Report Notifications */
+        get: operations["report_notifications_api_account_safety_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account-safety/support/notifications/{report_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mark Support Notification Read */
+        put: operations["mark_support_notification_read_api_account_safety_support_notifications__report_id__read_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account-safety/notifications/{report_id}/{kind}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mark Report Notification Read */
+        put: operations["mark_report_notification_read_api_account_safety_notifications__report_id___kind__read_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account-safety/support/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Support Reports */
+        get: operations["support_reports_api_account_safety_support_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account-safety/support/reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Support Report */
+        get: operations["support_report_api_account_safety_support_reports__report_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Report */
+        patch: operations["update_report_api_account_safety_support_reports__report_id__patch"];
+        trace?: never;
+    };
     "/api/personas/": {
         parameters: {
             query?: never;
@@ -409,6 +617,40 @@ export interface paths {
         put?: never;
         /** Create Lorebook */
         post: operations["create_lorebook_api_lorebooks__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lorebooks/editor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Lorebook Editor */
+        post: operations["save_lorebook_editor_api_lorebooks_editor_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lorebooks/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Lorebook */
+        post: operations["preview_lorebook_api_lorebooks_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -755,6 +997,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/posts/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Feed
+         * @description El feed: publicaciones de todos los personajes en una sola petición, paginadas.
+         */
+        get: operations["get_feed_api_posts_feed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/posts/{post_id}": {
         parameters: {
             query?: never;
@@ -966,6 +1228,30 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** BlockRequest */
+        BlockRequest: {
+            /** Username */
+            username: string;
+        };
+        /** BlockedAccount */
+        BlockedAccount: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Username */
+            username: string;
+        };
+        /** Body_save_lorebook_editor_api_lorebooks_editor_post */
+        Body_save_lorebook_editor_api_lorebooks_editor_post: {
+            /** Draft */
+            draft: string;
+            /** Lorebook Id */
+            lorebook_id?: string | null;
+            /** Photo */
+            photo?: string | null;
+        };
         /** Body_upload_avatar_api_characters__character_id__avatar_post */
         Body_upload_avatar_api_characters__character_id__avatar_post: {
             /** File */
@@ -1117,11 +1403,8 @@ export interface components {
              * @default deepseek/deepseek-chat
              */
             model: string;
-            /**
-             * Temperature
-             * @default 1
-             */
-            temperature: number;
+            /** Temperature */
+            temperature?: number | null;
         };
         /** ChatLorebookCreate */
         ChatLorebookCreate: {
@@ -1130,6 +1413,33 @@ export interface components {
              * Format: uuid
              */
             lorebook_id: string;
+        };
+        /** ChatLorebookDetails */
+        ChatLorebookDetails: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Chat Id
+             * Format: uuid
+             */
+            chat_id: string;
+            /**
+             * Lorebook Id
+             * Format: uuid
+             */
+            lorebook_id: string;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Linked At
+             * Format: date-time
+             */
+            linked_at: string;
+            /** Lorebook Name */
+            lorebook_name?: string | null;
         };
         /** ChatLorebookRead */
         ChatLorebookRead: {
@@ -1221,6 +1531,46 @@ export interface components {
             /** Current Objective */
             current_objective?: string | null;
         };
+        /** FeedPostRead */
+        FeedPostRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Character Id
+             * Format: uuid
+             */
+            character_id: string;
+            /** Post Type */
+            post_type: string;
+            /** Content */
+            content: string;
+            /** Source Chat Id */
+            source_chat_id?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Like Count
+             * @default 0
+             */
+            like_count: number;
+            /**
+             * User Has Liked
+             * @default false
+             */
+            user_has_liked: boolean;
+            /**
+             * Comment Count
+             * @default 0
+             */
+            comment_count: number;
+            character: components["schemas"]["PostAuthor"];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1260,6 +1610,41 @@ export interface components {
             description?: string | null;
             /** @default private */
             visibility: components["schemas"]["VisibilityEnum"];
+            /**
+             * Scan Depth
+             * @default 3
+             */
+            scan_depth: number;
+        };
+        /** LorebookEditorEntry */
+        LorebookEditorEntry: {
+            /** Content */
+            content: string;
+            /** Keywords */
+            keywords?: string | null;
+            /**
+             * Priority
+             * @default 0
+             */
+            priority: number;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Activation Mode
+             * @default keywords
+             * @enum {string}
+             */
+            activation_mode: "always" | "keywords";
+            /** Id */
+            id?: string | null;
         };
         /** LorebookEntryCreate */
         LorebookEntryCreate: {
@@ -1272,9 +1657,50 @@ export interface components {
              * @default 0
              */
             priority: number;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Activation Mode
+             * @default keywords
+             * @enum {string}
+             */
+            activation_mode: "always" | "keywords";
         };
         /** LorebookEntryRead */
         LorebookEntryRead: {
+            /** Content */
+            content: string;
+            /** Keywords */
+            keywords?: string | null;
+            /**
+             * Priority
+             * @default 0
+             */
+            priority: number;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Activation Mode
+             * @default keywords
+             * @enum {string}
+             */
+            activation_mode: "always" | "keywords";
             /**
              * Id
              * Format: uuid
@@ -1285,12 +1711,6 @@ export interface components {
              * Format: uuid
              */
             lorebook_id: string;
-            /** Content */
-            content: string;
-            /** Keywords */
-            keywords?: string | null;
-            /** Priority */
-            priority: number;
             /**
              * Created At
              * Format: date-time
@@ -1305,6 +1725,29 @@ export interface components {
             keywords?: string | null;
             /** Priority */
             priority?: number | null;
+            /** Title */
+            title?: string | null;
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Activation Mode */
+            activation_mode?: ("always" | "keywords") | null;
+        };
+        /** LorebookPreviewRequest */
+        LorebookPreviewRequest: {
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Scan Depth
+             * @default 3
+             */
+            scan_depth: number;
+            /** Entries */
+            entries: components["schemas"]["LorebookEditorEntry"][];
+            /** Messages */
+            messages?: string[];
         };
         /** LorebookRead */
         LorebookRead: {
@@ -1338,6 +1781,36 @@ export interface components {
              * @default 0
              */
             entries_count: number;
+            /** Image Url */
+            image_url?: string | null;
+            /**
+             * Scan Depth
+             * @default 3
+             */
+            scan_depth: number;
+        };
+        /** LorebookTrace */
+        LorebookTrace: {
+            /** Entry Id */
+            entry_id: string;
+            /** Lorebook Name */
+            lorebook_name: string;
+            /** Title */
+            title: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "always" | "keywords";
+            /** Keyword */
+            keyword?: string | null;
+            /** Message Offset */
+            message_offset?: number | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "included" | "context_limit";
         };
         /** LorebookUpdate */
         LorebookUpdate: {
@@ -1346,6 +1819,8 @@ export interface components {
             /** Description */
             description?: string | null;
             visibility?: components["schemas"]["VisibilityEnum"] | null;
+            /** Scan Depth */
+            scan_depth?: number | null;
         };
         /** MemoryCreate */
         MemoryCreate: {
@@ -1447,6 +1922,8 @@ export interface components {
             is_active: boolean;
             /** Swipe Index */
             swipe_index: number;
+            /** Lorebook Trace */
+            lorebook_trace?: components["schemas"]["LorebookTrace"][] | null;
             /**
              * Created At
              * Format: date-time
@@ -1475,11 +1952,8 @@ export interface components {
              * @default deepseek/deepseek-chat
              */
             model: string;
-            /**
-             * Temperature
-             * @default 1
-             */
-            temperature: number;
+            /** Temperature */
+            temperature?: number | null;
         };
         /**
          * MissionRunRead
@@ -1533,6 +2007,45 @@ export interface components {
          * @enum {string}
          */
         ModelTier: "free" | "standard" | "premium";
+        /** ParentalStatus */
+        ParentalStatus: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Restrict Community
+             * @default false
+             */
+            restrict_community: boolean;
+            /**
+             * Restrict Generation
+             * @default false
+             */
+            restrict_generation: boolean;
+        };
+        /** ParentalUpdate */
+        ParentalUpdate: {
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Restrict Community
+             * @default false
+             */
+            restrict_community: boolean;
+            /**
+             * Restrict Generation
+             * @default false
+             */
+            restrict_generation: boolean;
+            /** Current Pin */
+            current_pin?: string | null;
+            /** New Pin */
+            new_pin?: string | null;
+            /** Password */
+            password?: string | null;
+        };
         /** PasswordChange */
         PasswordChange: {
             /** Current Password */
@@ -1603,6 +2116,22 @@ export interface components {
             avatar_url?: string | null;
             /** Is Default */
             is_default?: boolean | null;
+        };
+        /**
+         * PostAuthor
+         * @description El personaje que publica, con lo justo para pintar una publicación.
+         */
+        PostAuthor: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Avatar Url */
+            avatar_url?: string | null;
+            visibility: components["schemas"]["VisibilityEnum"];
         };
         /** PostCommentCreate */
         PostCommentCreate: {
@@ -1706,6 +2235,61 @@ export interface components {
              */
             comment_count: number;
         };
+        /** ReportInput */
+        ReportInput: {
+            /** Subject */
+            subject: string;
+            /** Description */
+            description: string;
+        };
+        /** ReportNotificationRead */
+        ReportNotificationRead: {
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+            /** Subject */
+            subject: string;
+            /** Read */
+            read: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "submitted" | "resolved";
+        };
+        /** ReportNotificationsRead */
+        ReportNotificationsRead: {
+            /** Unread Count */
+            unread_count: number;
+            /** Items */
+            items: components["schemas"]["ReportNotificationRead"][];
+        };
+        /** ReportRead */
+        ReportRead: {
+            /** Subject */
+            subject: string;
+            /** Description */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Resolved */
+            resolved: boolean;
+        };
+        /** ReportStatus */
+        ReportStatus: {
+            /** Resolved */
+            resolved: boolean;
+        };
         /** ScenarioCreate */
         ScenarioCreate: {
             /** Name */
@@ -1798,6 +2382,54 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+        };
+        /** SupportAccess */
+        SupportAccess: {
+            /** Can Review */
+            can_review: boolean;
+        };
+        /** SupportNotificationRead */
+        SupportNotificationRead: {
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+            /** Subject */
+            subject: string;
+            /** Read */
+            read: boolean;
+        };
+        /** SupportNotificationsRead */
+        SupportNotificationsRead: {
+            /** Unread Count */
+            unread_count: number;
+            /** Items */
+            items: components["schemas"]["SupportNotificationRead"][];
+        };
+        /** SupportReport */
+        SupportReport: {
+            /** Subject */
+            subject: string;
+            /** Description */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Resolved */
+            resolved: boolean;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
         };
         /** TagRead */
         TagRead: {
@@ -1988,6 +2620,7 @@ export interface operations {
         parameters: {
             query?: {
                 optional?: boolean;
+                expected_user_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -2026,7 +2659,9 @@ export interface operations {
     };
     logout_api_auth_logout_post: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_user_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: {
@@ -2318,6 +2953,459 @@ export interface operations {
             };
         };
     };
+    list_blocks_api_account_safety_blocks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockedAccount"][];
+                };
+            };
+        };
+    };
+    block_user_api_account_safety_blocks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockedAccount"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unblock_user_api_account_safety_blocks__account_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_parental_api_account_safety_parental_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParentalStatus"];
+                };
+            };
+        };
+    };
+    update_parental_api_account_safety_parental_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParentalUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParentalStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_reports_api_account_safety_reports_get: {
+        parameters: {
+            query?: {
+                /** @description Elementos por página */
+                limit?: number;
+                /** @description Elementos a saltar */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_report_api_account_safety_reports_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_report_api_account_safety_reports__report_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    support_access_api_account_safety_support_access_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportAccess"];
+                };
+            };
+        };
+    };
+    support_notifications_api_account_safety_support_notifications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportNotificationsRead"];
+                };
+            };
+        };
+    };
+    report_notifications_api_account_safety_notifications_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportNotificationsRead"];
+                };
+            };
+        };
+    };
+    mark_support_notification_read_api_account_safety_support_notifications__report_id__read_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_report_notification_read_api_account_safety_notifications__report_id___kind__read_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+                kind: "submitted" | "resolved";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    support_reports_api_account_safety_support_reports_get: {
+        parameters: {
+            query?: {
+                resolved?: boolean | null;
+                /** @description Elementos por página */
+                limit?: number;
+                /** @description Elementos a saltar */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportReport"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    support_report_api_account_safety_support_reports__report_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_report_api_account_safety_support_reports__report_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportStatus"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_personas_api_personas__get: {
         parameters: {
             query?: never;
@@ -2541,6 +3629,8 @@ export interface operations {
                 q?: string | null;
                 /** @description Solo los personajes del usuario */
                 mine?: boolean;
+                /** @description Solo los personajes públicos */
+                public_only?: boolean;
                 /** @description Solo los que tienen esta etiqueta */
                 tag_id?: string | null;
                 /** @description Elementos por página */
@@ -2944,6 +4034,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LorebookRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_lorebook_editor_api_lorebooks_editor_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_save_lorebook_editor_api_lorebooks_editor_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LorebookRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_lorebook_api_lorebooks_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LorebookPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LorebookTrace"][];
                 };
             };
             /** @description Validation Error */
@@ -3403,7 +4559,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChatLorebookRead"][];
+                    "application/json": components["schemas"]["ChatLorebookDetails"][];
                 };
             };
             /** @description Validation Error */
@@ -4041,6 +5197,42 @@ export interface operations {
             };
         };
     };
+    get_feed_api_posts_feed_get: {
+        parameters: {
+            query?: {
+                /** @description Solo las publicaciones de tus personajes */
+                mine?: boolean;
+                /** @description Elementos por página */
+                limit?: number;
+                /** @description Elementos a saltar */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedPostRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_post_api_posts__post_id__get: {
         parameters: {
             query?: never;
@@ -4258,6 +5450,7 @@ export interface operations {
     get_scenarios_api_scenarios__get: {
         parameters: {
             query?: {
+                scope?: ("mine" | "public") | null;
                 /** @description Elementos por página */
                 limit?: number;
                 /** @description Elementos a saltar */

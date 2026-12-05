@@ -101,6 +101,7 @@ const floatingImages = [
 ];
 
 export default function Login() {
+  const sessionNotice = useAuthStore(state => state.sessionNotice);
   const progress = useSmoothScrollProgress();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -130,6 +131,7 @@ export default function Login() {
 
   return (
     <div className="bg-base text-foreground font-body">
+      {sessionNotice && <p role="alert" className="pointer-events-none fixed inset-x-4 top-20 z-50 mx-auto max-w-xl rounded-lg border border-primary/30 bg-surface px-4 py-3 text-center text-sm text-foreground shadow-lg">{sessionNotice}</p>}
       
       {/* Header / Nav */}
       <header className="fixed top-0 inset-x-0 z-50 flex items-center justify-between px-6 py-4 bg-gradient-to-b from-base to-transparent pointer-events-none">

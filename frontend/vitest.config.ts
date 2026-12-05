@@ -1,10 +1,10 @@
 import { defineConfig, mergeConfig } from 'vitest/config'
-import viteConfig from './vite.config.ts'
+import { baseConfig } from './vite.config.ts'
 
 // Tests unitarios y de componentes (Vitest + Testing Library, en jsdom).
 // La prueba de navegador real vive en e2e/ y la ejecuta Playwright: aquí se excluye.
 export default mergeConfig(
-  viteConfig,
+  baseConfig,
   defineConfig({
     test: {
       environment: 'jsdom',
