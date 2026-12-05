@@ -1,8 +1,9 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional, TYPE_CHECKING
 import uuid
 
 from sqlmodel import SQLModel, Field, Relationship
+from app.models.types import UTCDateTime, utc_now
 
 if TYPE_CHECKING:
     from .user import User
@@ -21,7 +22,7 @@ class UserSettings(SQLModel, table=True):
     nsfw_enabled: bool = Field(default=False)
     notifications_enabled: bool = Field(default=True)
     
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
 
     # Relación bidireccional con User
     user: Optional["User"] = Relationship(back_populates="settings")

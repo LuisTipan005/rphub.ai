@@ -1,8 +1,9 @@
-from datetime import datetime, timezone
+from datetime import datetime
 import uuid
 from typing import List, Optional, TYPE_CHECKING
 
 from sqlmodel import SQLModel, Field, Relationship
+from app.models.types import UTCDateTime, utc_now
 from app.models.character import VisibilityEnum
 
 if TYPE_CHECKING:
@@ -23,8 +24,8 @@ class Scenario(SQLModel, table=True):
     
     visibility: VisibilityEnum = Field(default=VisibilityEnum.private)
     
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
+    updated_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
 
     user: Optional["User"] = Relationship(back_populates="scenarios")
     chats: List["Chat"] = Relationship(back_populates="scenario")

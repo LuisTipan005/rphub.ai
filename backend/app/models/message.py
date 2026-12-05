@@ -1,9 +1,10 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from enum import Enum
 from typing import Optional, TYPE_CHECKING, List
 import uuid
 
 from sqlmodel import SQLModel, Field, Relationship
+from app.models.types import UTCDateTime, utc_now
 
 if TYPE_CHECKING:
     from .chat import Chat
@@ -25,7 +26,7 @@ class Message(SQLModel, table=True):
     position: int
     is_edited: bool = Field(default=False)
     
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
 
     chat: Optional["Chat"] = Relationship(back_populates="messages")
     variants: List["MessageVariant"] = Relationship(

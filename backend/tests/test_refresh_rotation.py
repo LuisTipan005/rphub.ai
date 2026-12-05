@@ -32,8 +32,8 @@ def _age_last_rotation(user, seconds: int) -> None:
     """Simula que la última rotación ocurrió hace `seconds` segundos."""
     with Session(engine) as s:
         for us in s.exec(select(UserSession).where(UserSession.user_id == user.id)).all():
-            # UTC sin zona, igual que lo guarda auth_service
-            us.rotated_at = (datetime.now(timezone.utc) - timedelta(seconds=seconds)).replace(tzinfo=None)
+            # Un instante con zona: la columna lo guarda como tal
+            us.rotated_at = datetime.now(timezone.utc) - timedelta(seconds=seconds)
             s.add(us)
         s.commit()
 
@@ -172,3 +172,21 @@ def test_losing_a_rotation_race_still_returns_an_access_token(alice, monkeypatch
     assert resp.status_code == 200
     assert "set-cookie" not in resp.headers
     assert not _sessions_of(alice)[0].is_revoked
+
+
+def test_refresh_cannot_switch_the_tab_to_another_account(alice, bob):
+    bob_cookie = bob.client.cookies.get("refresh_token")
+    before = _sessions_of(bob)[0].refresh_token_hash
+    with _client_with_cookie(bob_cookie) as tab:
+        result = tab.post("/api/auth/refresh", params={"optional": True, "expected_user_id": str(alice.id)})
+        assert result.status_code == 409
+        assert error_code(result) == "SESSION_ACCOUNT_CHANGED"
+        assert "set-cookie" not in result.headers
+        assert _sessions_of(bob)[0].refresh_token_hash == before
+
+        result = tab.post("/api/auth/logout", params={"expected_user_id": str(alice.id)})
+        assert result.status_code == 200 and "set-cookie" not in result.headers
+        assert not _sessions_of(bob)[0].is_revoked
+
+        result = tab.post("/api/auth/refresh", params={"expected_user_id": str(bob.id)})
+        assert result.status_code == 200

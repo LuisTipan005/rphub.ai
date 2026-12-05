@@ -1,8 +1,9 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import List, Optional, TYPE_CHECKING
 import uuid
 
 from sqlmodel import SQLModel, Field, Relationship
+from app.models.types import UTCDateTime, utc_now
 
 if TYPE_CHECKING:
     from .user_settings import UserSettings
@@ -25,8 +26,8 @@ class User(SQLModel, table=True):
     password_hash: str = Field(nullable=False)
     avatar_url: Optional[str] = Field(default=None)
     
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
+    updated_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
 
     total_tokens_used: int = Field(default=0)
 

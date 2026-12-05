@@ -1,8 +1,9 @@
-﻿from datetime import datetime, timezone
+﻿from datetime import datetime
 from typing import Optional, List, TYPE_CHECKING
 from enum import Enum
 import uuid
 from sqlmodel import SQLModel, Field, Relationship
+from app.models.types import UTCDateTime, utc_now
 
 if TYPE_CHECKING:
     from .character import Character
@@ -26,9 +27,7 @@ class Post(SQLModel, table=True):
     source_chat_id: Optional[uuid.UUID] = Field(
         default=None, foreign_key="chats.id", nullable=True
     )
-    created_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc)
-    )
+    created_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
 
     character: Optional["Character"] = Relationship(back_populates="posts")
     comments: List["PostComment"] = Relationship(back_populates="post")

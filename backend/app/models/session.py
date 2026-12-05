@@ -1,8 +1,9 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional, TYPE_CHECKING
 import uuid
 
 from sqlmodel import SQLModel, Field, Relationship
+from app.models.types import UTCDateTime, utc_now
 
 if TYPE_CHECKING:
     from .user import User
@@ -22,12 +23,12 @@ class UserSession(SQLModel, table=True):
     # Rotación: cada refresh emite un token nuevo. Se recuerda el anterior para
     # detectar si alguien reutiliza uno ya rotado (señal de robo).
     previous_refresh_token_hash: Optional[str] = Field(default=None, index=True)
-    rotated_at: Optional[datetime] = Field(default=None)
+    rotated_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
     device_info: Optional[str] = Field(default=None)
-    expires_at: datetime
+    expires_at: datetime = Field(sa_type=UTCDateTime)
     is_revoked: bool = Field(default=False)
     
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
 
     # Relación bidireccional con User
     user: Optional["User"] = Relationship(back_populates="sessions")

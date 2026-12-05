@@ -10,11 +10,14 @@ De la ficha del personaje, la partida solo toma el nombre y la personalidad
 queda en solo lectura.
 """
 import uuid
+
+from app.services.account_access import ensure_generation_allowed
 from datetime import datetime, timezone
 
 from sqlmodel import Session, select
 
 from app.core.exceptions import AppException
+from app.core.llm_models import DEFAULT_CHAT_MODEL
 from app.core.pagination import Page, paginate
 from app.models.character import Character
 from app.models.chat import Chat, MissionStatus
@@ -22,7 +25,6 @@ from app.models.scenario import Scenario
 from app.schemas.mission_schema import MissionRunRead
 from app.services import character_service, chat_service, persona_service, scenario_service
 
-DEFAULT_MODEL = "deepseek/deepseek-chat"
 
 
 def start_or_resume(
@@ -31,12 +33,13 @@ def start_or_resume(
     scenario_id: uuid.UUID,
     character_id: uuid.UUID,
     persona_id: uuid.UUID,
-    model: str = DEFAULT_MODEL,
-    temperature: float = 1.0,
+    model: str = DEFAULT_CHAT_MODEL,
+    temperature: float | None = None,
 ) -> tuple[Chat, bool]:
     """Devuelve la partida en curso de esta misión con este personaje, o crea una nueva.
 
     El segundo valor indica si se retomó una partida existente."""
+    ensure_generation_allowed(session, user_id)
     scenario = scenario_service.get_scenario(session, user_id, scenario_id)
     character = character_service.get_character(session, user_id, character_id)
     persona = persona_service.get_persona(session, user_id, persona_id)
@@ -107,8 +110,7 @@ def complete_run(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID) -> Ch
         raise AppException(400, "NOT_A_MISSION", "Este chat no es una partida de misión.")
     if chat.mission_status != MissionStatus.COMPLETED:
         chat.mission_status = MissionStatus.COMPLETED
-        # UTC sin zona: las columnas son `timestamp` sin zona (ver auth_service._naive_utc)
-        chat.mission_completed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+        chat.mission_completed_at = datetime.now(timezone.utc)
         session.add(chat)
         session.commit()
         session.refresh(chat)

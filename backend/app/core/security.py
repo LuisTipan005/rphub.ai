@@ -51,10 +51,7 @@ def get_current_user(
     user_session = session.get(UserSession, payload["session_id"])
     if not user_session or user_session.user_id != payload["user_id"] or user_session.is_revoked:
         raise AppException(401, "SESSION_REVOKED", "La sesión fue cerrada o revocada.")
-    expires_at = user_session.expires_at
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
-    if expires_at < datetime.now(timezone.utc):
+    if user_session.expires_at < datetime.now(timezone.utc):
         raise AppException(401, "SESSION_EXPIRED", "La sesión expiró.")
 
     user = user_repository.get_user_by_id(session, payload["user_id"])

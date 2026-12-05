@@ -1,9 +1,10 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from enum import Enum
 from typing import List, Optional, TYPE_CHECKING
 import uuid
 
 from sqlmodel import SQLModel, Field, Relationship
+from app.models.types import UTCDateTime, utc_now
 from app.models.character_tag import CharacterTag
 
 if TYPE_CHECKING:
@@ -35,8 +36,8 @@ class Character(SQLModel, table=True):
     
     visibility: VisibilityEnum = Field(default=VisibilityEnum.private)
     
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
+    updated_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
 
     user: Optional["User"] = Relationship(back_populates="characters")
     chats: List["Chat"] = Relationship(back_populates="character")

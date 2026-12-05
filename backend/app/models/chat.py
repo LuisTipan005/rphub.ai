@@ -1,8 +1,10 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import List, Optional, TYPE_CHECKING
 import uuid
 
 from sqlmodel import SQLModel, Field, Relationship
+from app.core.llm_models import DEFAULT_CHAT_MODEL
+from app.models.types import UTCDateTime, utc_now
 
 if TYPE_CHECKING:
     from .user import User
@@ -27,8 +29,8 @@ class Chat(SQLModel, table=True):
     persona_id: uuid.UUID = Field(foreign_key="personas.id", index=True)
     character_id: uuid.UUID = Field(foreign_key="characters.id", index=True)
     
-    model: str = Field(default="deepseek/deepseek-chat")
-    temperature: float = Field(default=1.0)
+    model: str = Field(default=DEFAULT_CHAT_MODEL)
+    temperature: float = Field(default=0.8)
     is_archived: bool = Field(default=False)
     context_summary: Optional[str] = Field(default=None)
     
@@ -37,10 +39,10 @@ class Chat(SQLModel, table=True):
     # Solo en las partidas de misiones (scenario_id no nulo): "in_progress" o "completed".
     # Una partida completada es de solo lectura. Los chats normales lo tienen a None.
     mission_status: Optional[str] = Field(default=None, max_length=20, index=True)
-    mission_completed_at: Optional[datetime] = Field(default=None)
+    mission_completed_at: Optional[datetime] = Field(default=None, sa_type=UTCDateTime)
     
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
+    updated_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
 
     user: Optional["User"] = Relationship(back_populates="chats")
     persona: Optional["Persona"] = Relationship(back_populates="chats")

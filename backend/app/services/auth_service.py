@@ -10,7 +10,7 @@ from app.models.user import User
 from app.models.session import UserSession
 from app.repositories import user_repository, session_repository
 from app.core.security import hash_password, verify_password, create_access_token
-from app.core.exceptions import InvalidCredentialsException, InvalidRefreshTokenException
+from app.core.exceptions import AppException, InvalidCredentialsException, InvalidRefreshTokenException
 from app.schemas.user_schema import UserCreate
 
 logger = logging.getLogger(__name__)
@@ -41,16 +41,6 @@ def _new_refresh_token() -> str:
     return secrets.token_urlsafe(32)
 
 
-def _as_utc(dt: datetime) -> datetime:
-    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
-
-
-def _naive_utc(dt: datetime) -> datetime:
-    """Las columnas son `timestamp` sin zona. Si se les pasa una fecha con zona, PostgreSQL
-    la convierte a la hora local del servidor (en Ecuador/Colombia, UTC-5) y al leerla se
-    interpretaría como UTC: 5 horas de error. Por eso se guarda en UTC y sin zona."""
-    return dt.astimezone(timezone.utc).replace(tzinfo=None)
-
 def register_user(session: Session, user_create: UserCreate) -> User:
     hashed = hash_password(user_create.password)
     new_user = User(
@@ -79,20 +69,21 @@ def login(session: Session, email: str, password: str, device_info: str | None =
 
     return access_token, refresh_token
 
-def refresh_access_token(session: Session, refresh_token: str) -> RefreshResult:
+def refresh_access_token(session: Session, refresh_token: str, expected_user_id: uuid.UUID | None = None) -> RefreshResult:
     """Emite un access token nuevo y rota el refresh token (el anterior deja de valer)."""
     token_hash = hash_refresh_token(refresh_token)
     now = datetime.now(timezone.utc)
 
     user_session = session_repository.get_session_by_token_hash(session, token_hash)
     if user_session is None:
-        return _handle_rotated_token(session, token_hash, now)
+        return _handle_rotated_token(session, token_hash, now, expected_user_id)
 
     _ensure_usable(user_session, now)
+    _ensure_expected_user(user_session, expected_user_id)
 
     new_token = _new_refresh_token()
     if not session_repository.rotate_refresh_token(
-        session, user_session.id, token_hash, hash_refresh_token(new_token), _naive_utc(now)
+        session, user_session.id, token_hash, hash_refresh_token(new_token), now
     ):
         # Otra petición con el mismo token lo rotó un instante antes: es un refresco
         # simultáneo legítimo, no un robo.
@@ -101,19 +92,22 @@ def refresh_access_token(session: Session, refresh_token: str) -> RefreshResult:
     return RefreshResult(
         access_token=create_access_token(user_session.user_id, user_session.id),
         refresh_token=new_token,
-        expires_at=_as_utc(user_session.expires_at),
+        expires_at=user_session.expires_at,
     )
 
 
-def _handle_rotated_token(session: Session, token_hash: str, now: datetime) -> RefreshResult:
+def _handle_rotated_token(
+    session: Session, token_hash: str, now: datetime, expected_user_id: uuid.UUID | None,
+) -> RefreshResult:
     """El token no es el vigente de ninguna sesión. Si es el anterior de alguna, ya se rotó."""
     user_session = session_repository.get_session_by_previous_token_hash(session, token_hash)
     if user_session is None:
         raise InvalidRefreshTokenException()
 
     _ensure_usable(user_session, now)
+    _ensure_expected_user(user_session, expected_user_id)
 
-    rotated_at = user_session.rotated_at and _as_utc(user_session.rotated_at)
+    rotated_at = user_session.rotated_at
     if rotated_at and now - rotated_at <= timedelta(seconds=REFRESH_REUSE_GRACE_SECONDS):
         return _access_only(user_session)
 
@@ -125,8 +119,13 @@ def _handle_rotated_token(session: Session, token_hash: str, now: datetime) -> R
     raise InvalidRefreshTokenException()
 
 
+def _ensure_expected_user(user_session: UserSession, expected_user_id: uuid.UUID | None) -> None:
+    if expected_user_id is not None and user_session.user_id != expected_user_id:
+        raise AppException(409, "SESSION_ACCOUNT_CHANGED", "La sesión del navegador pertenece a otra cuenta. Vuelve a iniciar sesión.")
+
+
 def _ensure_usable(user_session: UserSession, now: datetime) -> None:
-    if user_session.is_revoked or _as_utc(user_session.expires_at) < now:
+    if user_session.is_revoked or user_session.expires_at < now:
         raise InvalidRefreshTokenException()
 
 
@@ -134,18 +133,21 @@ def _access_only(user_session: UserSession) -> RefreshResult:
     return RefreshResult(
         access_token=create_access_token(user_session.user_id, user_session.id),
         refresh_token=None,
-        expires_at=_as_utc(user_session.expires_at),
+        expires_at=user_session.expires_at,
     )
 
 
-def logout(session: Session, refresh_token: str) -> None:
+def logout(session: Session, refresh_token: str, expected_user_id: uuid.UUID | None = None) -> bool:
     token_hash = hash_refresh_token(refresh_token)
     user_session = (
         session_repository.get_session_by_token_hash(session, token_hash)
         or session_repository.get_session_by_previous_token_hash(session, token_hash)
     )
     if user_session:
+        if expected_user_id is not None and user_session.user_id != expected_user_id:
+            return False
         session_repository.revoke_session(session, user_session)
+    return True
 
 def get_active_sessions(session: Session, user_id: uuid.UUID) -> list[UserSession]:
     return session_repository.get_active_sessions_by_user(session, user_id)

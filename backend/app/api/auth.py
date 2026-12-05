@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import uuid
 
 from fastapi import APIRouter, Depends, Response, Cookie
 from sqlmodel import Session
@@ -62,11 +63,12 @@ def refresh(
     refresh_token: str | None = Cookie(default=None),
     session: Session = Depends(get_session),
     optional: bool = False,
+    expected_user_id: uuid.UUID | None = None,
 ):
     try:
         if not refresh_token:
             raise InvalidRefreshTokenException()
-        result = auth_service.refresh_access_token(session, refresh_token)
+        result = auth_service.refresh_access_token(session, refresh_token, expected_user_id)
     except InvalidRefreshTokenException:
         if optional:
             return Response(status_code=204)
@@ -76,9 +78,14 @@ def refresh(
     return {"access_token": result.access_token, "token_type": "bearer"}
 
 @router.post("/logout")
-def logout(response: Response, refresh_token: str | None = Cookie(default=None), session: Session = Depends(get_session)):
-    if refresh_token:
-        auth_service.logout(session, refresh_token)
+def logout(
+    response: Response,
+    refresh_token: str | None = Cookie(default=None),
+    session: Session = Depends(get_session),
+    expected_user_id: uuid.UUID | None = None,
+):
+    if refresh_token and not auth_service.logout(session, refresh_token, expected_user_id):
+        return {"message": "La cuenta de esta pestaña se cerró."}
     response.delete_cookie(
         "refresh_token",
         httponly=True,
@@ -90,7 +97,6 @@ def logout(response: Response, refresh_token: str | None = Cookie(default=None),
 from app.core.security import get_current_user, get_current_session_id
 from app.models.user import User
 from app.schemas.user_schema import SessionRead
-import uuid
 
 class PasswordChange(BaseModel):
     current_password: str
