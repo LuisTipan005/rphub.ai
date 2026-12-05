@@ -67,7 +67,9 @@ register_per_ip = SlidingWindowLimiter(REGISTER_RATE_LIMIT_PER_HOUR, 3600)
 llm_per_user_minute = SlidingWindowLimiter(LLM_RATE_LIMIT_PER_MINUTE, 60)
 llm_per_user_day = SlidingWindowLimiter(LLM_RATE_LIMIT_PER_DAY, 86400)
 
-ALL_LIMITERS = (login_per_ip, register_per_ip, llm_per_user_minute, llm_per_user_day)
+reports_per_user = SlidingWindowLimiter(10, 3600)
+parental_per_user = SlidingWindowLimiter(10, 60)
+ALL_LIMITERS = (login_per_ip, register_per_ip, llm_per_user_minute, llm_per_user_day, reports_per_user, parental_per_user)
 
 
 def _enforce(checks: list[tuple[SlidingWindowLimiter, str]], message: str) -> None:
@@ -101,3 +103,11 @@ def limit_llm(current_user: User = Depends(get_current_user)) -> None:
     key = str(current_user.id)
     _enforce([(llm_per_user_minute, key), (llm_per_user_day, key)],
              "Estás enviando mensajes demasiado rápido. Espera un momento e inténtalo de nuevo.")
+
+
+def limit_problem_report(current_user: User = Depends(get_current_user)) -> None:
+    _enforce([(reports_per_user, str(current_user.id))], "Enviaste demasiados reportes. Inténtalo más tarde.")
+
+
+def limit_parental(current_user: User = Depends(get_current_user)) -> None:
+    _enforce([(parental_per_user, str(current_user.id))], "Demasiados intentos de control parental. Inténtalo más tarde.")

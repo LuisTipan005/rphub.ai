@@ -1,10 +1,12 @@
 import os
+import uuid
 from dotenv import load_dotenv
 
 load_dotenv()
 DATABASE_URL= os.getenv("DATABASE_URL")
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+SUPPORT_ADMIN_USER_IDS = frozenset(uuid.UUID(value.strip()) for value in os.getenv("SUPPORT_ADMIN_USER_IDS", "").split(",") if value.strip())
 
 CORS_ALLOWED_ORIGINS = [
     origin.strip()

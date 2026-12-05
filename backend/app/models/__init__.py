@@ -1,4 +1,5 @@
 from .user import User
+from .account_safety import ParentalControl, ProblemReport, SupportNotification, UserBlock
 from .user_settings import UserSettings
 from .session import UserSession
 from .persona import Persona
@@ -21,6 +22,10 @@ from .character_lorebook import CharacterLorebook
 
 __all__ = [
     "User",
+    "ParentalControl",
+    "ProblemReport",
+    "SupportNotification",
+    "UserBlock",
     "UserSettings",
     "UserSession",
     "Persona",

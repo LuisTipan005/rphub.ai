@@ -3,6 +3,7 @@ from sqlalchemy import delete, func, or_
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 from app.models.character import Character, VisibilityEnum
+from app.services.account_access import author_is_visible, visible_authors
 from app.models.character_lorebook import CharacterLorebook
 from app.models.character_tag import CharacterTag
 from app.models.chat import Chat
@@ -38,15 +39,20 @@ def get_characters(
     q: str | None = None,
     mine: bool = False,
     tag_id: uuid.UUID | None = None,
+    public_only: bool = False,
 ) -> list[Character]:
     """Los públicos de todos más los del usuario (de cualquier visibilidad), o con
     `mine` solo los del usuario. `q` busca en nombre y descripciones. Más nuevos primero."""
     if mine:
         statement = select(Character).where(Character.user_id == user_id)
+    elif public_only:
+        statement = select(Character).where(Character.visibility == VisibilityEnum.public)
     else:
         statement = select(Character).where(
             (Character.visibility == VisibilityEnum.public) | (Character.user_id == user_id)
         )
+    if not mine:
+        statement = statement.where(visible_authors(session, user_id, Character.user_id))
     if tag_id:
         statement = statement.where(Character.tags.any(Tag.id == tag_id))
     if q and q.strip():
@@ -66,7 +72,7 @@ def get_characters(
 
 def get_character(session: Session, current_user_id: uuid.UUID, character_id: uuid.UUID) -> Character:
     char = character_repository.get_character_by_id(session, character_id)
-    if not char:
+    if not char or not author_is_visible(session, current_user_id, char.user_id):
         raise AppException(404, "CHARACTER_NOT_FOUND", "Personaje no encontrado")
         
     if char.visibility == VisibilityEnum.private and char.user_id != current_user_id:
@@ -155,7 +161,8 @@ from app.models.lorebook import Lorebook
 
 def get_lorebooks(session: Session, user_id: uuid.UUID, character_id: uuid.UUID) -> list[Lorebook]:
     get_character(session, user_id, character_id) # Validates access
-    return character_lorebook_repo.get_lorebooks(session, character_id)
+    return [book for book in character_lorebook_repo.get_lorebooks(session, character_id)
+            if author_is_visible(session, user_id, book.user_id)]
 
 def link_lorebook(session: Session, user_id: uuid.UUID, character_id: uuid.UUID, lorebook_id: uuid.UUID) -> None:
     char = get_character(session, user_id, character_id)

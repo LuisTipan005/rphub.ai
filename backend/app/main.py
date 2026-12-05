@@ -23,9 +23,10 @@ app.add_middleware(
 app.add_middleware(LoggingMiddleware)
 app.add_middleware(RequestIDMiddleware)
 
-from app.api import auth, users, personas, characters, tags, lorebooks, chats, posts, models, scenarios, missions
+from app.api import account_safety, auth, users, personas, characters, tags, lorebooks, chats, posts, models, scenarios, missions
 app.include_router(auth.router, prefix="/api/auth")
 app.include_router(users.router, prefix="/api/users")
+app.include_router(account_safety.router, prefix="/api/account-safety")
 app.include_router(personas.router, prefix="/api/personas")
 app.include_router(characters.router, prefix="/api/characters")
 app.include_router(tags.router, prefix="/api/tags")

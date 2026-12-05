@@ -1,6 +1,6 @@
 from app.core.pagination import Page, page_params
 from app.schemas.scenario import ScenarioDeletionImpact
-from typing import List
+from typing import List, Literal
 import uuid
 from fastapi import APIRouter, Depends
 from sqlmodel import Session
@@ -24,10 +24,11 @@ def create_scenario(
 @router.get("/", response_model=List[ScenarioRead])
 def get_scenarios(
     page: Page = Depends(page_params),
+    scope: Literal['mine', 'public'] | None = None,
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session)
 ):
-    return scenario_service.get_scenarios(session, current_user.id, page)
+    return scenario_service.get_scenarios(session, current_user.id, page, scope)
 
 @router.get("/{scenario_id}", response_model=ScenarioRead)
 def get_scenario(

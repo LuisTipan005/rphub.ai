@@ -1,347 +1,93 @@
-import { useState, useEffect, useRef } from 'react';
-import { useSettings, useUpdateSettings, useUsage } from '../hooks/useSettings';
+import { Link, useSearchParams } from 'react-router-dom';
+import { BookOpen, Clapperboard, Map, Rss, Settings as SettingsIcon, UserRound, Users } from 'lucide-react';
+import { OwnedPersonas } from '../components/OwnedPersonas';
+import { SettingsDrawer } from '../components/SettingsDrawer';
 import { useAuthStore } from '../store/authStore';
-import { useUpdateUserAvatar, useUpdateProfile, useChangePassword } from '../hooks/useAuth';
-import type { UserSettingsUpdate } from '../types/user';
+import { lorebookImageUrl } from '../lib/lorebookImageUrl';
+import Characters from './Characters';
+import Lorebooks from './Lorebooks';
+import Feed from './Feed';
+import Scenarios, { MissionRuns } from './Scenarios';
+
+const contentTabs = [
+  { id: 'personajes', label: 'Personajes', Icon: Users },
+  { id: 'personas', label: 'Personas', Icon: UserRound },
+  { id: 'lorebooks', label: 'Lorebooks', Icon: BookOpen },
+  { id: 'misiones', label: 'Misiones', Icon: Map },
+  { id: 'feed', label: 'Feed', Icon: Rss },
+  { id: 'partidas', label: 'Partidas', Icon: Clapperboard },
+];
 
 export default function Settings() {
-  const { data: settings, isLoading: isLoadingSettings } = useSettings();
-  const { data: usage, isLoading: isLoadingUsage } = useUsage();
-  const updateSettings = useUpdateSettings();
   const user = useAuthStore(state => state.user);
-  const updateAvatar = useUpdateUserAvatar();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab');
+  const currentTab = contentTabs.find(item => item.id === tab)?.id ?? 'personajes';
+  const rawPanel = params.get('panel');
+  const legacyPanel = tab === 'cuenta' || tab === 'interfaz' || tab === 'avanzado' ? tab : null;
+  const panel = rawPanel ?? legacyPanel;
+  const reportId = panel === 'reporte' ? params.get('report') : null;
+  const avatar = lorebookImageUrl(user?.avatar_url);
 
-  const [activeTab, setActiveTab] = useState('cuenta');
-
-  const [formData, setFormData] = useState<UserSettingsUpdate>({
-    theme: 'dark',
-    language: 'es',
-    nsfw_enabled: false,
-    notifications_enabled: true,
-  });
-
-  const [profileData, setProfileData] = useState({
-    username: '',
-    email: ''
-  });
-
-  const [passwordData, setPasswordData] = useState({
-    current_password: '',
-    new_password: ''
-  });
-
-  const updateProfile = useUpdateProfile();
-  const changePassword = useChangePassword();
-
-  useEffect(() => {
-    if (settings) {
-      setFormData({
-        theme: settings.theme,
-        language: settings.language,
-        nsfw_enabled: settings.nsfw_enabled,
-        notifications_enabled: settings.notifications_enabled,
-      });
-    }
-  }, [settings]);
-
-  useEffect(() => {
-    if (user) {
-      setProfileData({
-        username: user.username || '',
-        email: user.email || ''
-      });
-    }
-  }, [user]);
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value, type } = e.target;
-    if (name === 'username' || name === 'email') {
-      setProfileData(prev => ({ ...prev, [name]: value }));
-      return;
-    }
-    
-    if (name === 'current_password' || name === 'new_password') {
-      setPasswordData(prev => ({ ...prev, [name]: value }));
-      return;
-    }
-
-    if (type === 'checkbox') {
-      const checked = (e.target as HTMLInputElement).checked;
-      setFormData(prev => ({ ...prev, [name]: checked }));
-    } else {
-      setFormData(prev => ({ ...prev, [name]: value }));
-    }
+  const showPanel = (nextPanel: typeof panel) => {
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (legacyPanel) next.delete('tab');
+      if (nextPanel !== 'reporte') {
+        next.delete('report');
+        next.delete('inbox');
+      }
+      if (nextPanel) next.set('panel', nextPanel);
+      else next.delete('panel');
+      return next;
+    }, { replace: Boolean(panel) });
   };
-
-  const handleSave = () => {
-    updateSettings.mutate(formData);
-    
-    if (user && (profileData.username !== user.username || profileData.email !== user.email)) {
-      updateProfile.mutate(profileData);
-    }
-
-    if (passwordData.current_password && passwordData.new_password) {
-      changePassword.mutate(passwordData, {
-        onSuccess: () => {
-          setPasswordData({ current_password: '', new_password: '' });
-          alert("Contraseña actualizada correctamente.");
-        },
-        onError: () => {
-          alert("Error al actualizar contraseña. Verifica tu contraseña actual.");
-        }
-      });
-    }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      updateAvatar.mutate(e.target.files[0]);
-    }
-  };
-
-  const avatarUrl = user?.avatar_url ? (user.avatar_url.startsWith('http') ? user.avatar_url : `${import.meta.env.VITE_API_URL}${user.avatar_url}`) : null;
-
-  if (isLoadingSettings || isLoadingUsage) {
-    return (
-      <div className="flex space-x-2 justify-center items-center h-64">
-        <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:0ms]"></div>
-        <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:150ms]"></div>
-        <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:300ms]"></div>
-      </div>
-    );
-  }
-
-  const tabs = [
-    { id: 'cuenta', label: 'Cuenta & Perfil' },
-    { id: 'interfaz', label: 'Interfaz & Notificaciones' },
-    { id: 'avanzado', label: 'Avanzado / API' },
-  ];
 
   return (
-    <div className="animate-in fade-in duration-700 w-full px-4 sm:px-8 xl:px-12 py-6 flex flex-col items-center">
-      
-      {/* Header & Title */}
-      <div className="w-full max-w-2xl text-center mb-8">
-        <h1 className="font-display text-3xl text-foreground tracking-tight mb-2">Configuración</h1>
-        <p className="text-muted font-body text-sm">Gestiona tus preferencias de cuenta, interfaz y conexiones globales.</p>
-      </div>
-
-      {/* Horizontal Navigation Tabs */}
-      <div className="w-full max-w-2xl flex justify-center border-b border-white/5 mb-6">
-        <div className="flex space-x-6">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`pb-3 font-body text-sm transition-colors duration-200 ${
-                activeTab === tab.id
-                  ? 'text-primary-hover border-b-2 border-primary font-medium'
-                  : 'text-muted hover:text-foreground'
-              }`}
-            >
-              {tab.label}
+    <div className="mx-auto w-full max-w-5xl px-3 py-5 sm:px-6 sm:py-8">
+      <section aria-labelledby="personal-info" className="rounded-2xl border border-white/10 bg-surface p-4 sm:p-6">
+        <header className="relative space-y-4 pb-5">
+          <div className="flex items-center justify-between gap-3">
+            <h1 id="personal-info" className="font-display text-2xl text-white sm:text-3xl">Información personal</h1>
+            <button type="button" aria-label="Abrir configuración" aria-haspopup="dialog" onClick={() => showPanel('menu')}
+              className="grid size-10 shrink-0 place-items-center rounded-lg border border-white/10 bg-tile text-foreground transition-colors hover:border-primary/50 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary">
+              <SettingsIcon size={19} aria-hidden="true" />
             </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Main Form Card */}
-      <div className="w-full max-w-2xl bg-surface border border-white/5 rounded-[4px] p-8 space-y-6 shadow-2xl">
-        
-        {/* TAB 1: CUENTA & PERFIL */}
-        {activeTab === 'cuenta' && (
-          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <h2 className="font-display text-xl text-foreground border-b border-white/5 pb-4">Información de Perfil</h2>
-            
-            <div className="flex items-center gap-6">
-              <div className="w-16 h-16 rounded-full overflow-hidden bg-tile border border-white/10 shrink-0 flex items-center justify-center text-primary-hover font-display text-2xl">
-                {avatarUrl ? (
-                  <img src={avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
-                ) : (
-                  <>{user?.username?.charAt(0).toUpperCase() || 'U'}</>
-                )}
-              </div>
-              <button 
-                onClick={() => fileInputRef.current?.click()}
-                disabled={updateAvatar.isPending}
-                className="bg-tile border border-white/10 text-foreground hover:bg-primary/10 transition-colors text-xs px-3 py-2 rounded-[3px] font-medium disabled:opacity-50"
-              >
-                {updateAvatar.isPending ? 'Subiendo...' : 'Cambiar foto'}
+          </div>
+          <div className="flex items-center gap-3 sm:gap-5">
+            <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-full border border-white/10 bg-tile text-muted sm:size-22">
+              {avatar ? <img src={avatar} alt="" className="size-full object-cover" /> : <UserRound size={30} aria-hidden="true" />}
+            </div>
+            <div className="min-w-0 flex-1 space-y-2">
+              <p className="font-display text-2xl leading-tight text-white [overflow-wrap:anywhere] sm:text-3xl">{user?.username || 'Usuario'}</p>
+              {user?.email && <p className="truncate text-xs text-muted sm:text-sm">{user.email}</p>}
+              <button type="button" onClick={() => showPanel('cuenta')}
+                className="w-full rounded-lg border border-white/10 bg-white/[0.02] px-4 py-2 text-sm font-medium text-foreground hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-primary">
+                Editar perfil
               </button>
-              <input 
-                type="file" 
-                ref={fileInputRef} 
-                onChange={handleFileChange} 
-                accept="image/*" 
-                className="hidden" 
-              />
-            </div>
-
-            <div className="space-y-4 pt-2">
-              <div className="space-y-1.5">
-                <label className="block font-mono text-[11px] uppercase tracking-widest text-muted">Nombre de Usuario</label>
-                <input 
-                  type="text"
-                  name="username"
-                  value={profileData.username}
-                  onChange={handleChange}
-                  className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none transition-all"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block font-mono text-[11px] uppercase tracking-widest text-muted">Correo Electrónico</label>
-                <input 
-                  type="email"
-                  name="email"
-                  value={profileData.email}
-                  onChange={handleChange}
-                  className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none transition-all"
-                />
-              </div>
-            </div>
-
-            <hr className="border-white/5 my-6" />
-
-            <h2 className="font-display text-xl text-foreground border-b border-white/5 pb-4 mt-6">Seguridad</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-              <div className="space-y-1.5">
-                <label className="block font-mono text-[11px] uppercase tracking-widest text-muted">Contraseña Actual</label>
-                <input 
-                  type="password"
-                  name="current_password"
-                  value={passwordData.current_password}
-                  onChange={handleChange}
-                  placeholder="••••••••"
-                  className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none transition-all"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="block font-mono text-[11px] uppercase tracking-widest text-muted">Nueva Contraseña</label>
-                <input 
-                  type="password"
-                  name="new_password"
-                  value={passwordData.new_password}
-                  onChange={handleChange}
-                  placeholder="••••••••"
-                  className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none transition-all"
-                />
-              </div>
             </div>
           </div>
-        )}
+        </header>
 
-        {/* TAB 2: INTERFAZ Y NOTIFICACIONES */}
-        {activeTab === 'interfaz' && (
-          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <h2 className="font-display text-xl text-foreground border-b border-white/5 pb-4">Preferencias Globales</h2>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-1.5">
-                <label htmlFor="theme" className="block font-mono text-[11px] uppercase tracking-widest text-muted">Tema</label>
-                <select
-                  id="theme"
-                  name="theme"
-                  value={formData.theme || 'dark'}
-                  onChange={handleChange}
-                  className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none appearance-none transition-all"
-                >
-                  <option value="dark">Oscuro (Predeterminado)</option>
-                  <option value="midnight">Medianoche</option>
-                </select>
-              </div>
+        <nav aria-label="Secciones de configuración" className="flex flex-wrap gap-x-2 border-y border-white/10 sm:gap-x-4">
+          {contentTabs.map(({ id, label, Icon }) => (
+            <Link key={id} to={id === 'personajes' ? '/settings' : `/settings?tab=${id}`} aria-current={currentTab === id ? 'page' : undefined}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-sm border-b-2 border-transparent px-1 text-sm font-medium text-muted hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+              <Icon size={15} aria-hidden="true" /> {label}
+            </Link>
+          ))}
+        </nav>
 
-              <div className="space-y-1.5">
-                <label htmlFor="language" className="block font-mono text-[11px] uppercase tracking-widest text-muted">Idioma</label>
-                <select
-                  id="language"
-                  name="language"
-                  value={formData.language || 'es'}
-                  onChange={handleChange}
-                  className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none appearance-none transition-all"
-                >
-                  <option value="es">Español</option>
-                  <option value="en">English</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="space-y-4 pt-2">
-              <label className="flex items-center justify-between cursor-pointer p-4 border border-white/5 rounded-[4px] bg-tile/50 hover:border-primary/30 transition-colors group">
-                <div className="flex-1 pr-4">
-                  <div className="text-foreground font-medium font-body text-sm mb-0.5">Filtro NSFW</div>
-                  <div className="text-muted text-xs font-body leading-relaxed">Permitir contenido no seguro para el trabajo o explícito en los chats.</div>
-                </div>
-                <div className="relative inline-flex items-center cursor-pointer shrink-0">
-                  <input 
-                    type="checkbox" 
-                    name="nsfw_enabled" 
-                    checked={formData.nsfw_enabled ?? false}
-                    onChange={handleChange} 
-                    className="sr-only peer" 
-                  />
-                  <div className="w-11 h-6 bg-surface border border-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-muted after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary peer-checked:after:bg-base peer-checked:border-primary"></div>
-                </div>
-              </label>
-
-              <label className="flex items-center justify-between cursor-pointer p-4 border border-white/5 rounded-[4px] bg-tile/50 hover:border-primary/30 transition-colors group">
-                <div className="flex-1 pr-4">
-                  <div className="text-foreground font-medium font-body text-sm mb-0.5">Notificaciones Globales</div>
-                  <div className="text-muted text-xs font-body leading-relaxed">Recibir alertas de fondo o actualizaciones del sistema.</div>
-                </div>
-                <div className="relative inline-flex items-center cursor-pointer shrink-0">
-                  <input 
-                    type="checkbox" 
-                    name="notifications_enabled" 
-                    checked={formData.notifications_enabled ?? false}
-                    onChange={handleChange} 
-                    className="sr-only peer" 
-                  />
-                  <div className="w-11 h-6 bg-surface border border-white/10 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-muted after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary peer-checked:after:bg-base peer-checked:border-primary"></div>
-                </div>
-              </label>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: AVANZADO / API */}
-        {activeTab === 'avanzado' && (
-          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <h2 className="font-display text-xl text-foreground border-b border-white/5 pb-4">Conexiones & API</h2>
-            
-            <div className="space-y-1.5">
-              <label className="block font-mono text-[11px] uppercase tracking-widest text-muted">OpenRouter API Key</label>
-              <input 
-                type="password" 
-                placeholder="sk-or-v1-..." 
-                className="w-full bg-surface border border-white/10 rounded-[3px] px-3.5 py-2.5 font-body text-sm text-foreground placeholder:text-muted/30 focus:border-primary focus:ring-2 focus:ring-primary/25 outline-none transition-all opacity-70 cursor-not-allowed"
-                disabled 
-              />
-              <p className="text-[10px] font-body text-muted mt-1">Disponible próximamente (Bring Your Own Key).</p>
-            </div>
-            
-            <div className="pt-4 border-t border-white/5">
-              <label className="block font-mono text-[11px] uppercase tracking-widest text-muted mb-2">Estadísticas de Uso</label>
-              <div className="bg-tile/50 border border-white/5 rounded-[4px] px-4 py-3 font-mono text-sm text-muted flex items-center justify-between">
-                <span>Tokens Usados:</span> 
-                <span className="text-foreground font-mono">{usage?.total_tokens_used?.toLocaleString() || 0}</span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Save Action Area */}
-        <div className="pt-6 border-t border-white/5 flex justify-end">
-          <button 
-            onClick={handleSave}
-            disabled={updateSettings.isPending || updateProfile.isPending || changePassword.isPending}
-            className="bg-primary text-ink text-sm font-medium px-6 py-2.5 rounded-[3px] hover:bg-primary-hover active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none"
-          >
-            {(updateSettings.isPending || updateProfile.isPending || changePassword.isPending) ? 'Guardando...' : 'Guardar Cambios'}
-          </button>
+        <div className="min-w-0 pt-5">
+          {currentTab === 'personajes' && <Characters mine />}
+          {currentTab === 'personas' && <OwnedPersonas />}
+          {currentTab === 'lorebooks' && <Lorebooks mine />}
+          {currentTab === 'misiones' && <Scenarios mine />}
+          {currentTab === 'feed' && <Feed mine />}
+          {currentTab === 'partidas' && <MissionRuns />}
         </div>
-
-      </div>
+      </section>
+      <SettingsDrawer panel={panel} reportId={reportId} onChange={showPanel} />
     </div>
   );
 }

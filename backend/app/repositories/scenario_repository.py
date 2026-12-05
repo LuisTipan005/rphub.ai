@@ -1,23 +1,30 @@
 from app.core.pagination import Page, paginate
-from typing import List, Optional, Tuple
+from typing import List, Literal, Optional, Tuple
 import uuid
 from sqlmodel import Session, select, func
 from app.models.scenario import Scenario
+from app.services.account_access import visible_authors
 from app.models.scenario_lorebook import ScenarioLorebook
 from app.models.lorebook import Lorebook
 
 def get(session: Session, scenario_id: uuid.UUID) -> Optional[Scenario]:
     return session.get(Scenario, scenario_id)
 
-def get_multi(session: Session, user_id: uuid.UUID, page: Page) -> List[Scenario]:
-    statement = (
-        select(Scenario)
-        .where(
-            (Scenario.user_id == user_id) | 
-            (Scenario.visibility == "public")
-        )
-        .order_by(Scenario.created_at.desc(), Scenario.id)
-    )
+def get_multi(
+    session: Session, user_id: uuid.UUID, page: Page, scope: Literal["mine", "public"] | None = None
+) -> List[Scenario]:
+    own = Scenario.user_id == user_id
+    public = Scenario.visibility == "public"
+    if scope == "mine":
+        condition = own
+    elif scope == "public":
+        condition = public
+    else:
+        condition = own | public
+    statement = select(Scenario).where(condition)
+    if scope != "mine":
+        statement = statement.where(visible_authors(session, user_id, Scenario.user_id))
+    statement = statement.order_by(Scenario.created_at.desc(), Scenario.id)
     return list(session.exec(paginate(statement, page)).all())
 
 def get_lorebook_counts_for_scenarios(

@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Literal, Optional
 import uuid
 from sqlmodel import Session
 from app.models.scenario import Scenario
@@ -10,12 +10,13 @@ from app.models.chat import Chat
 from app.models.scenario_lorebook import ScenarioLorebook
 from app.schemas.scenario import ScenarioCreate, ScenarioDeletionImpact, ScenarioUpdate, ScenarioRead
 from app.services import chat_cleanup
+from app.services.account_access import author_is_visible
 from app.repositories import scenario_repository
 from app.core.exceptions import AppException
 
 def get_scenario(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) -> Scenario:
     scenario = scenario_repository.get(session, scenario_id)
-    if not scenario:
+    if not scenario or not author_is_visible(session, user_id, scenario.user_id):
         raise AppException(404, "SCENARIO_NOT_FOUND", "Escenario no encontrado")
     
     if scenario.user_id != user_id and scenario.visibility == "private":
@@ -23,9 +24,10 @@ def get_scenario(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) -
         
     return scenario
 
-def get_scenarios(session: Session, user_id: uuid.UUID, page: Page) -> List[ScenarioRead]:
-    """Las misiones del usuario y las públicas, más nuevas primero."""
-    scenarios = scenario_repository.get_multi(session, user_id=user_id, page=page)
+def get_scenarios(
+    session: Session, user_id: uuid.UUID, page: Page, scope: Literal["mine", "public"] | None = None
+) -> List[ScenarioRead]:
+    scenarios = scenario_repository.get_multi(session, user_id=user_id, page=page, scope=scope)
     scenario_ids = [s.id for s in scenarios]
     counts = scenario_repository.get_lorebook_counts_for_scenarios(session, scenario_ids)
     
@@ -78,7 +80,8 @@ def delete_scenario(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID
 
 def get_lorebooks(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) -> List[Lorebook]:
     get_scenario(session, user_id, scenario_id) # Access check
-    return scenario_repository.get_lorebooks(session, scenario_id)
+    return [book for book in scenario_repository.get_lorebooks(session, scenario_id)
+            if author_is_visible(session, user_id, book.user_id)]
 
 def link_lorebook(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID, lorebook_id: uuid.UUID) -> None:
     scenario = get_scenario(session, user_id, scenario_id)
