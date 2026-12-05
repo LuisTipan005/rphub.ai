@@ -1,13 +1,14 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { isAxiosError } from "axios";
-import { useCharacters } from "../hooks/useCharacters";
+import { useMutedWords } from "../hooks/useMutedWords";
 import { usePersonas } from "../hooks/usePersonas";
 import { useChats } from "../hooks/useChats";
 import { LoadMoreButton } from "../components/LoadMoreButton";
-import { usePosts, useToggleLike, useAddComment } from "../hooks/usePosts";
-import { Heart, MessageCircle, Send, Loader, Hash, Camera, Rss } from "lucide-react";
-import type { PostRead } from "../types/post";
-import type { CharacterRead } from "../types/character";
+import { useFeed, useDeletePost, useToggleLike, useAddComment } from "../hooks/usePosts";
+import { Heart, MessageCircle, Send, Loader, Hash, Camera, Rss, Trash2 } from "lucide-react";
+import type { PostAuthor, PostRead } from "../types/post";
+import { VISIBILITY_OPTIONS } from "../types/lorebook";
 import type { PersonaRead } from "../types/persona";
 
 type Network = "twitter" | "instagram";
@@ -37,7 +38,7 @@ function errorMessage(error: unknown): string {
 // ── Comentario ─────────────────────────────────────────────────────────────
 
 interface CommentBoxProps {
-  character: CharacterRead;
+  character: PostAuthor;
   persona: PersonaRead | undefined;
   hasChat: boolean;
   text: string;
@@ -96,7 +97,7 @@ function CommentBox({ character, persona, hasChat, text, setText, onSubmit, isPe
 
 interface SkinProps {
   post: PostRead;
-  character: CharacterRead;
+  character: PostAuthor;
   onLike: (liked: boolean) => void;
   showInput: boolean;
   setShowInput: (show: boolean) => void;
@@ -214,7 +215,7 @@ function InstagramSkin({ post, character, onLike, showInput, setShowInput, comme
 
 // ── Publicación ─────────────────────────────────────────────────────────────
 
-function FeedEntry({ post, character, network, persona }: { post: PostRead; character: CharacterRead; network: Network; persona: PersonaRead | undefined }) {
+function FeedEntry({ post, character, network, persona }: { post: PostRead; character: PostAuthor; network: Network; persona: PersonaRead | undefined }) {
   const [showInput, setShowInput] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -250,15 +251,20 @@ function FeedEntry({ post, character, network, persona }: { post: PostRead; char
   return network === "twitter" ? <TwitterSkin {...props} /> : <InstagramSkin {...props} />;
 }
 
-function CharacterFeedSection({ character, network, persona }: { character: CharacterRead; network: Network; persona: PersonaRead | undefined }) {
-  const { data: posts = [], isLoading } = usePosts(character.id);
-  if (isLoading || posts.length === 0) return null;
+function ManagedPost({ post, character, network, persona }: Parameters<typeof FeedEntry>[0]) {
+  const remove = useDeletePost(character.id);
   return (
-    <>
-      {posts.map((post) => (
-        <FeedEntry key={post.id} post={post} character={character} network={network} persona={persona} />
-      ))}
-    </>
+    <div>
+      <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-surface px-4 py-2 text-xs">
+        <span className="text-muted">{VISIBILITY_OPTIONS.find(option => option.value === character.visibility)?.short}</span>
+        <button type="button" disabled={remove.isPending} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-muted hover:bg-danger/10 hover:text-danger"
+          onClick={() => { if (confirm('¿Eliminar esta publicación?')) remove.mutate(post.id); }}>
+          <Trash2 size={14} aria-hidden="true" /> Eliminar publicación
+        </button>
+      </div>
+      {remove.isError && <p role="alert" className="px-4 py-2 text-sm text-danger">No se pudo eliminar la publicación.</p>}
+      <FeedEntry post={post} character={character} network={network} persona={persona} />
+    </div>
   );
 }
 
@@ -269,27 +275,32 @@ const NETWORKS: { value: Network; label: string; icon: typeof Hash }[] = [
   { value: "instagram", label: "Galería", icon: Camera },
 ];
 
-export default function Feed() {
+export default function Feed({ mine = false }: { mine?: boolean }) {
   const [network, setNetwork] = useState<Network>("twitter");
-  const { items: characters, isLoading: charsLoading, hasMore, isLoadingMore, loadMore } = useCharacters();
-  const publicChars = characters.filter((c) => c.visibility === "public" || c.visibility === "unlisted");
+  const feed = useFeed({ mine });
+  const { isMuted } = useMutedWords();
+  const posts = feed.items
+    .filter((post) => mine || !isMuted(post.content, post.character.name))
+    .map((post) => ({ post, character: post.character }));
+  const { isLoading: loading, isError: hasError, hasMore, isLoadingMore, loadMore } = feed;
   const { data: personas = [] } = usePersonas();
   const persona = personas.find((p) => p.is_default) || personas[0];
 
   return (
-    <div className="animate-in fade-in duration-500 p-6 md:p-10 pb-16">
+    <div className={`animate-in fade-in duration-500 ${mine ? '' : 'p-6 md:p-10 pb-16'}`}>
       <div className="mx-auto w-full max-w-xl">
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="flex items-center gap-3 font-display text-3xl text-foreground">
               <Rss className="text-primary" size={26} aria-hidden="true" />
-              Feed
+              {mine ? 'Mis publicaciones' : 'Feed'}
             </h1>
             <p className="mt-2 font-body text-sm text-muted">
-              Lo que publican los personajes. Comenta y te responderán sin salir de su papel.
+              {mine ? 'Publicaciones de los personajes que creaste.' : 'Lo que publican los personajes públicos. Comenta y te responderán sin salir de su papel.'}
             </p>
           </div>
 
+          {!mine && <Link to="/settings?tab=feed" className="rounded-lg border border-white/10 px-4 py-2 text-sm hover:border-primary/60">Mis publicaciones</Link>}
           <div role="radiogroup" aria-label="Estilo del feed" className="flex gap-1 rounded-md border border-white/10 bg-surface p-1">
             {NETWORKS.map(({ value, label, icon: Icon }) => (
               <button
@@ -310,16 +321,20 @@ export default function Feed() {
         </header>
 
         <div className="overflow-hidden rounded-xl border border-white/10 bg-black">
-          {charsLoading ? (
-            <div className="flex justify-center py-20">
-              <Loader size={24} className="animate-spin text-muted" aria-label="Cargando" />
+          {posts.map(({ character, post }) => mine
+            ? <ManagedPost key={post.id} post={post} character={character} network={network} persona={persona} />
+            : <FeedEntry key={post.id} post={post} character={character} network={network} persona={persona} />
+          )}
+          {loading && posts.length === 0 && (
+            <div className="flex justify-center py-20" role="status" aria-label="Cargando publicaciones">
+              <Loader size={24} className="animate-spin text-muted" aria-hidden="true" />
             </div>
-          ) : publicChars.length === 0 && !hasMore ? (
-            <p className="py-24 text-center text-sm text-muted">Todavía no hay publicaciones.</p>
-          ) : (
-            publicChars.map((char) => (
-              <CharacterFeedSection key={char.id} character={char} network={network} persona={persona} />
-            ))
+          )}
+          {hasError && <p role="alert" className="p-4 text-center text-sm text-danger">No se pudieron cargar todas las publicaciones.</p>}
+          {!loading && !hasError && posts.length === 0 && (
+            <p className="p-10 text-center text-sm text-muted">
+              {hasMore ? 'No hay publicaciones en estos resultados. Puedes cargar más.' : mine ? 'Tus personajes todavía no tienen publicaciones.' : 'Todavía no hay publicaciones públicas.'}
+            </p>
           )}
         </div>
         <LoadMoreButton hasMore={hasMore} isLoading={isLoadingMore} onClick={loadMore} className="pt-6" />

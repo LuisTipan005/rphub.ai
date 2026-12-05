@@ -1,20 +1,35 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { client } from "../lib/api/client";
-import type { PostRead, PostCommentRead, PostCommentCreate, PostCreate } from "../types/post";
+import type { FeedPost, PostRead, PostCommentRead, PostCommentCreate, PostCreate } from "../types/post";
+import { usePaginatedList } from "./usePaginatedList";
 
 // ── Posts ──────────────────────────────────────────────────────────────────
 
-export const usePosts = (characterId: string | undefined) => {
-  return useQuery<PostRead[]>({
+export const characterPostsOptions = (characterId: string | undefined) =>
+  queryOptions({
     queryKey: ["posts", characterId],
     queryFn: async () => {
       if (!characterId) return [];
-      const res = await client.get(`/characters/${characterId}/posts`);
+      const res = await client.get<PostRead[]>(`/characters/${characterId}/posts`);
       return res.data;
     },
     enabled: !!characterId,
     staleTime: 30 * 1000,
   });
+
+export const usePosts = (characterId: string | undefined) => useQuery(characterPostsOptions(characterId));
+
+/**
+ * El feed: publicaciones de todos los personajes, más nuevas primero, en una sola petición
+ * por página. `mine` deja solo las de tus personajes.
+ */
+export const useFeed = ({ mine }: { mine?: boolean } = {}) =>
+  usePaginatedList<FeedPost>(["posts", "feed"], "/posts/feed", { mine: mine || undefined }, { staleTime: 30 * 1000 });
+
+/** Un cambio en un post se ve en la ficha del personaje y en el feed. */
+const invalidatePosts = (queryClient: QueryClient, characterId: string) => {
+  queryClient.invalidateQueries({ queryKey: ["posts", characterId] });
+  queryClient.invalidateQueries({ queryKey: ["posts", "feed"] });
 };
 
 export const useCreatePost = (characterId: string) => {
@@ -23,13 +38,13 @@ export const useCreatePost = (characterId: string) => {
     mutationFn: async (data: PostCreate) => {
       const res = await client.post(`/characters/${characterId}/posts`, {
         post_type: data.post_type ?? "status_update",
-        model: data.model ?? "deepseek/deepseek-chat",
+        model: data.model,
         chat_id: data.chat_id,
       });
       return res.data as PostRead;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["posts", characterId] });
+      invalidatePosts(queryClient, characterId);
     },
   });
 };
@@ -41,7 +56,7 @@ export const useDeletePost = (characterId: string) => {
       await client.delete(`/posts/${postId}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["posts", characterId] });
+      invalidatePosts(queryClient, characterId);
     },
   });
 };
@@ -70,7 +85,7 @@ export const useAddComment = (postId: string, characterId: string) => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["post_comments", postId] });
-      queryClient.invalidateQueries({ queryKey: ["posts", characterId] });
+      invalidatePosts(queryClient, characterId);
     },
   });
 };
@@ -83,7 +98,7 @@ export const useDeleteComment = (postId: string, characterId: string) => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["post_comments", postId] });
-      queryClient.invalidateQueries({ queryKey: ["posts", characterId] });
+      invalidatePosts(queryClient, characterId);
     },
   });
 };
@@ -101,7 +116,7 @@ export const useToggleLike = (postId: string, characterId: string) => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["posts", characterId] });
+      invalidatePosts(queryClient, characterId);
     },
   });
 };

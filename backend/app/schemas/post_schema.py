@@ -3,10 +3,13 @@ from datetime import datetime
 from typing import Optional, List
 from pydantic import BaseModel
 
+from app.core.llm_models import DEFAULT_CHAT_MODEL
+from app.models.character import VisibilityEnum
+
 
 class PostCreate(BaseModel):
     post_type: str = "status_update"
-    model: str = "deepseek/deepseek-chat"
+    model: str = DEFAULT_CHAT_MODEL
     chat_id: uuid.UUID  # the active chat that provides context
 
 
@@ -23,6 +26,18 @@ class PostRead(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class PostAuthor(BaseModel):
+    """El personaje que publica, con lo justo para pintar una publicación."""
+    id: uuid.UUID
+    name: str
+    avatar_url: Optional[str] = None
+    visibility: VisibilityEnum
+
+
+class FeedPostRead(PostRead):
+    character: PostAuthor
 
 
 class PostCommentCreate(BaseModel):

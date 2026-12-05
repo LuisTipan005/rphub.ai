@@ -1,20 +1,22 @@
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlmodel import Session
 
 from app.db.postgres import get_session
 from app.core.security import get_current_user
+from app.core.pagination import Page, page_params
 from app.core.rate_limit import limit_llm
 from app.models.user import User
 from app.models.character import Character
 from app.models.persona import Persona
 from app.models.post import Post
 from app.schemas.post_schema import (
-    PostCreate, PostRead,
+    FeedPostRead, PostAuthor, PostCreate, PostRead,
     PostCommentCreate, PostCommentRead,
 )
 from app.repositories import post_repository as repo
 from app.services.post_service import generate_status_post, create_comment_and_bot_reply
+from app.services.account_access import author_is_visible, ensure_generation_allowed
 
 router = APIRouter(tags=["posts"])
 
@@ -66,7 +68,8 @@ def list_posts(
     character = session.get(Character, character_id)
     if not character:
         raise HTTPException(status_code=404, detail="Personaje no encontrado")
-    # Visibility: if private/unlisted, only owner can see posts
+    if not author_is_visible(session, current_user.id, character.user_id):
+        raise HTTPException(status_code=404, detail="Personaje no encontrado")
     if character.visibility == "private" and character.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="No tienes acceso a este personaje")
     posts_with_stats = repo.get_posts_with_stats_by_character(session, character_id, current_user.id)
@@ -97,6 +100,7 @@ def create_post(
         raise HTTPException(status_code=404, detail="Personaje no encontrado")
     if character.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Solo el autor del personaje puede generar publicaciones")
+    ensure_generation_allowed(session, current_user.id)
     post = generate_status_post(
         session=session,
         character=character,
@@ -113,9 +117,31 @@ def _get_visible_post(session: Session, post_id: uuid.UUID, user_id: uuid.UUID) 
     para no revelar que hay un post detrás de ese id."""
     post = repo.get_post(session, post_id)
     character = session.get(Character, post.character_id) if post else None
-    if not post or not character or (character.visibility == "private" and character.user_id != user_id):
+    if (not post or not character
+            or not author_is_visible(session, user_id, character.user_id)
+            or (character.visibility == "private" and character.user_id != user_id)):
         raise HTTPException(status_code=404, detail="Publicación no encontrada")
     return post, character
+
+
+@router.get("/posts/feed", response_model=list[FeedPostRead])
+def get_feed(
+    mine: bool = Query(False, description="Solo las publicaciones de tus personajes"),
+    page: Page = Depends(page_params),
+    session: Session = Depends(get_session),
+    current_user: User = Depends(get_current_user),
+):
+    """El feed: publicaciones de todos los personajes en una sola petición, paginadas."""
+    return [
+        FeedPostRead(
+            **PostRead.model_validate(item["post"]).model_dump(exclude={"like_count", "user_has_liked", "comment_count"}),
+            like_count=item["like_count"],
+            user_has_liked=item["user_has_liked"],
+            comment_count=item["comment_count"],
+            character=PostAuthor.model_validate(item["character"], from_attributes=True),
+        )
+        for item in repo.get_feed(session, current_user.id, page, mine=mine)
+    ]
 
 
 @router.get("/posts/{post_id}", response_model=PostRead)
@@ -152,7 +178,7 @@ def list_comments(
     current_user: User = Depends(get_current_user),
 ):
     _get_visible_post(session, post_id, current_user.id)
-    comments = repo.get_comments_by_post(session, post_id)
+    comments = repo.get_comments_by_post(session, post_id, viewer_id=current_user.id)
     return [_enrich_comment(c, session) for c in comments]
 
 
@@ -168,6 +194,7 @@ def add_comment(
     if not persona or persona.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Persona no encontrada")
 
+    ensure_generation_allowed(session, current_user.id)
     user_comment, bot_comment = create_comment_and_bot_reply(
         session=session,
         post=post,

@@ -1,5 +1,6 @@
 import uuid as uuid_lib
 from sqlmodel import Session
+from app.core.llm_models import DEFAULT_CHAT_MODEL
 from app.models.character import Character
 from app.models.persona import Persona
 from app.models.post import Post, PostTypeEnum
@@ -22,7 +23,8 @@ def _build_post_system_prompt(character: Character) -> str:
         "Write this EXACTLY as if you were posting on a social network (like Twitter or Instagram). "
         "Do NOT format this as a roleplay. Do NOT use *asterisks* for actions. "
         "Use casual text, natural punctuation, and emojis if they fit your personality. "
-        "Do NOT introduce yourself or explain who you are. Just post naturally.\n"
+        "Do NOT introduce yourself or explain who you are. Just post naturally. "
+        "Write in the language of the recent conversation.\n"
     )
     return prompt
 
@@ -41,7 +43,7 @@ def _build_comment_system_prompt(character: Character, post_content: str, user_c
         "Write this EXACTLY as if you were replying to a comment on Twitter or Instagram. "
         "Do NOT format this as a roleplay. Do NOT use *asterisks* for actions. "
         "Just write the text of your reply naturally, as if typing on a phone. "
-        "Stay true to your personality.\n"
+        "Stay true to your personality. Reply in the same language as the comment.\n"
     )
     return prompt
 
@@ -65,7 +67,7 @@ def generate_status_post(
     character: Character,
     user_id: uuid_lib.UUID,
     chat_id: uuid_lib.UUID,
-    model: str = "deepseek/deepseek-chat",
+    model: str = DEFAULT_CHAT_MODEL,
 ) -> Post:
     history = _get_validated_history(session, chat_id, character.id, user_id)
     recent = history[-10:]
@@ -105,7 +107,7 @@ def create_comment_and_bot_reply(
     comment_content: str,
     user_id: uuid_lib.UUID,
     chat_id: uuid_lib.UUID,
-    model: str = "deepseek/deepseek-chat",
+    model: str = DEFAULT_CHAT_MODEL,
 ) -> tuple[PostComment, PostComment]:
     """Saves user comment, calls LLM for bot reply, returns (user_comment, bot_comment)."""
     # 1. Validate chat and get context
@@ -117,6 +119,7 @@ def create_comment_and_bot_reply(
     user_comment = PostComment(
         post_id=post.id,
         persona_id=persona.id,
+        author_user_id=user_id,
         content=comment_content.strip(),
         is_bot_reply=False,
     )

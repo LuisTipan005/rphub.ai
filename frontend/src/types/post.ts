@@ -10,6 +10,18 @@ export interface PostRead {
   comment_count: number;
 }
 
+/** El personaje que publica, con lo justo para pintar una publicación del feed. */
+export interface PostAuthor {
+  id: string;
+  name: string;
+  avatar_url?: string | null;
+  visibility: 'private' | 'unlisted' | 'public';
+}
+
+export interface FeedPost extends PostRead {
+  character: PostAuthor;
+}
+
 export interface PostCommentRead {
   id: string;
   post_id: string;

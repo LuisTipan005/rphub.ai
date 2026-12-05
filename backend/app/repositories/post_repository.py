@@ -1,8 +1,12 @@
 import uuid
 from typing import Optional
-from sqlmodel import Session, select
+from sqlmodel import Session, exists, func, select
 from sqlalchemy.exc import IntegrityError
+from app.core.pagination import Page, paginate
+from app.models.character import Character, VisibilityEnum
 from app.models.post import Post
+from app.models.persona import Persona
+from app.services.account_access import visible_authors
 from app.models.post_comment import PostComment
 from app.models.post_like import PostLike
 
@@ -57,6 +61,31 @@ def get_posts_with_stats_by_character(session: Session, character_id: uuid.UUID,
     return result
 
 
+def get_feed(session: Session, user_id: uuid.UUID, page: Page, mine: bool = False) -> list[dict]:
+    """Publicaciones, las más nuevas primero, con su personaje y sus contadores, en una sola
+    consulta. `mine`: las de los personajes del usuario; si no, las de los personajes públicos
+    de autores que el usuario puede ver."""
+    likes = select(func.count()).select_from(PostLike).where(PostLike.post_id == Post.id).correlate(Post).scalar_subquery()
+    comments = select(func.count()).select_from(PostComment).where(PostComment.post_id == Post.id).correlate(Post).scalar_subquery()
+    liked = exists().where(PostLike.post_id == Post.id, PostLike.user_id == user_id).correlate(Post)
+    statement = (
+        select(Post, Character, likes, liked, comments)
+        .join(Character, Character.id == Post.character_id)
+    )
+    if mine:
+        statement = statement.where(Character.user_id == user_id)
+    else:
+        statement = statement.where(
+            Character.visibility == VisibilityEnum.public,
+            visible_authors(session, user_id, Character.user_id),
+        )
+    statement = paginate(statement.order_by(Post.created_at.desc(), Post.id.desc()), page)
+    return [
+        {"post": post, "character": character, "like_count": like_count, "user_has_liked": user_has_liked, "comment_count": comment_count}
+        for post, character, like_count, user_has_liked, comment_count in session.exec(statement).all()
+    ]
+
+
 def get_post(session: Session, post_id: uuid.UUID) -> Optional[Post]:
     return session.get(Post, post_id)
 
@@ -95,13 +124,17 @@ def create_comment(session: Session, comment: PostComment) -> PostComment:
     return comment
 
 
-def get_comments_by_post(session: Session, post_id: uuid.UUID) -> list[PostComment]:
-    stmt = (
-        select(PostComment)
-        .where(PostComment.post_id == post_id)
-        .order_by(PostComment.created_at.asc())
+def get_comments_by_post(session: Session, post_id: uuid.UUID, viewer_id: uuid.UUID | None = None) -> list[PostComment]:
+    stmt = select(PostComment).where(PostComment.post_id == post_id).order_by(PostComment.created_at.asc())
+    if viewer_id is None:
+        return list(session.exec(stmt).all())
+    author_id = func.coalesce(PostComment.author_user_id, Persona.user_id)
+    stmt = stmt.outerjoin(Persona, PostComment.persona_id == Persona.id).where(
+        author_id.is_(None) | visible_authors(session, viewer_id, author_id),
     )
-    return list(session.exec(stmt).all())
+    comments = session.exec(stmt).all()
+    visible_ids = {comment.id for comment in comments}
+    return [comment for comment in comments if comment.parent_comment_id is None or comment.parent_comment_id in visible_ids]
 
 
 def get_comment(session: Session, comment_id: uuid.UUID) -> Optional[PostComment]:
