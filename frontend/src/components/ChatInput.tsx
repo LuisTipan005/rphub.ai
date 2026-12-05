@@ -1,3 +1,5 @@
+import { ArrowUp } from 'lucide-react';
+
 interface ChatInputProps {
   onSend: (text: string) => void;
   value: string;
@@ -6,39 +8,48 @@ interface ChatInputProps {
 }
 
 export function ChatInput({ onSend, isStreaming, value, onChange }: ChatInputProps) {
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!value.trim() || isStreaming) return;
-    
-    onSend(value);
-  };
+  const canSend = !!value.trim() && !isStreaming;
 
   return (
-    <div className="sticky bottom-0 bg-base/95 backdrop-blur-sm border-t border-white/5 p-4">
-      <form onSubmit={handleSubmit} className="max-w-7xl mx-auto flex items-end gap-3 px-4">
+    <div className="shrink-0 border-t border-white/6 bg-base px-3 pt-2.5 pb-3 sm:px-6">
+      <form
+        aria-label="Enviar un mensaje"
+        onSubmit={event => {
+          event.preventDefault();
+          if (canSend) onSend(value);
+        }}
+        className="mx-auto flex w-full max-w-3xl items-end gap-2 rounded-2xl border border-white/12 bg-surface p-1.5 shadow-lg shadow-black/20 transition-colors focus-within:border-primary/45 sm:p-2"
+      >
         <textarea
           value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              handleSubmit(e as unknown as React.FormEvent);
+          onChange={event => onChange(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
             }
           }}
           disabled={isStreaming}
+          aria-label="Mensaje"
           placeholder="Escribe tu mensaje..."
-          className="flex-1 bg-surface border border-white/10 rounded px-4 py-3 font-body text-sm text-foreground placeholder:text-muted resize-none outline-none transition-all duration-200 focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:opacity-50"
+          className="min-h-10 max-h-[min(10rem,25dvh)] min-w-0 flex-1 field-sizing-content resize-none overflow-y-auto overscroll-y-contain bg-transparent px-2.5 py-2.5 font-body text-[16px] leading-5 text-white placeholder:text-muted outline-none custom-scrollbar"
           rows={1}
         />
         <button
           type="submit"
-          disabled={!value.trim() || isStreaming}
-          className="shrink-0 px-5 py-3 rounded font-body text-sm font-medium bg-primary text-ink transition-all duration-200 hover:bg-primary-hover active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
+          aria-label="Enviar"
+          disabled={!canSend}
+          className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-ink transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:bg-raised disabled:text-muted"
         >
-          Enviar
+          <ArrowUp size={20} aria-hidden="true" />
         </button>
       </form>
+      <div className="mx-auto mt-2 flex max-w-3xl flex-wrap justify-center gap-x-4 gap-y-1 px-1 text-center text-[11px] leading-4 text-muted sm:justify-between">
+        <p>Las respuestas las genera una IA y pueden contener errores o información inventada.</p>
+        <p className="hidden pointer-fine:block">
+          <kbd className="font-body">Mayús + Intro</kbd> para un salto de línea
+        </p>
+      </div>
     </div>
   );
 }

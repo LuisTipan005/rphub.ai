@@ -61,12 +61,16 @@ describe('StreamingMessageBubble', () => {
       events: [
         { type: 'user_msg', message: { id: 'm1' } },
         { type: 'chunk', content: 'La luz ' },
-        { type: 'chunk', content: 'del faro gira.' },
+        { type: 'chunk', content: 'del faro gira.\n\n> *El viento arrecia.*\n\n- **Suelta el ancla**' },
       ],
     };
     const props = renderBubble();
 
     expect(await screen.findByText('La luz del faro gira.')).toBeInTheDocument();
+    expect(screen.getByText('El viento arrecia.').closest('blockquote')).not.toBeNull();
+    expect(screen.getByText('El viento arrecia.').tagName).toBe('EM');
+    expect(screen.getByRole('listitem')).toContainElement(screen.getByText('Suelta el ancla', { selector: 'strong' }));
+
     expect(props.onUserMessageCreated).toHaveBeenCalledWith({ id: 'm1' });
     const [url, options] = fetchEventSource.mock.calls[0];
     expect(url).toBe('http://api.test/api/chats/chat-1/messages');

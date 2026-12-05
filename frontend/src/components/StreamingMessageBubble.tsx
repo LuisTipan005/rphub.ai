@@ -1,31 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import { fetchEventSource } from '@microsoft/fetch-event-source';
-import ReactMarkdown from 'react-markdown';
-import { markdownComponents } from '../lib/markdownComponents';
+import { ChatMarkdown, ChatMessage, ChatTyping } from './ChatMessage';
 import { ensureStreamOpened, streamErrorMessage, streamEventErrorMessage } from '../lib/api/streamErrors';
-import { useAuthStore } from '../store/authStore';
-import axios from 'axios';
+import { getFreshToken } from '../lib/api/client';
 import type { MessageRead } from '../types/message';
 
 // ── Shared helpers ──────────────────────────────────────────────────────────
 
-async function getFreshToken(): Promise<string> {
-  const token = useAuthStore.getState().accessToken;
-  if (!token) throw new Error('No token');
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1]));
-    if (payload.exp * 1000 - Date.now() < 30_000) {
-      const res = await axios.post(
-        `${import.meta.env.VITE_API_URL}/api/auth/refresh`,
-        {},
-        { withCredentials: true },
-      );
-      useAuthStore.getState().setAccessToken(res.data.access_token);
-      return res.data.access_token;
-    }
-  } catch { /* keep current token */ }
-  return token;
-}
 
 // ── Props ────────────────────────────────────────────────────────────────────
 
@@ -128,38 +109,9 @@ export function StreamingMessageBubble({
   }, []); // intentionally empty — fires once per mount
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-3 animate-in fade-in transition-all duration-150 ease-out">
-      <div className="flex items-center gap-4 mb-3">
-        <div className="w-10 h-10 rounded-full overflow-hidden bg-tile border border-white/10 shrink-0 shadow-glow-primary-sm">
-          {characterAvatarUrl ? (
-            <img
-              src={characterAvatarUrl.startsWith('http') ? characterAvatarUrl : `${import.meta.env.VITE_API_URL}${characterAvatarUrl}`}
-              alt={characterName}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-muted/30 font-display text-lg">
-              {characterName?.charAt(0) || 'A'}
-            </div>
-          )}
-        </div>
-        <span className="flex items-center gap-2 font-mono text-base uppercase tracking-widest text-white">
-          {characterName || 'Assistant'}
-          {!content && (
-            <span className="flex gap-0.5">
-              <span className="w-1 h-1 rounded-full bg-primary animate-pulse [animation-delay:0ms]" />
-              <span className="w-1 h-1 rounded-full bg-primary animate-pulse [animation-delay:150ms]" />
-              <span className="w-1 h-1 rounded-full bg-primary animate-pulse [animation-delay:300ms]" />
-            </span>
-          )}
-        </span>
-      </div>
-      <div className="font-display text-[19px] leading-relaxed markdown-content whitespace-pre-wrap">
-        <ReactMarkdown components={markdownComponents}>{content}</ReactMarkdown>
-        {!content.endsWith('\n') && (
-          <span className="inline-block w-[2px] h-4 bg-primary ml-0.5 animate-pulse align-middle" />
-        )}
-      </div>
-    </div>
+    <ChatMessage name={characterName || 'Asistente'} avatar={characterAvatarUrl}>
+      {content && <ChatMarkdown>{content}</ChatMarkdown>}
+      <ChatTyping hasContent={!!content} />
+    </ChatMessage>
   );
 }

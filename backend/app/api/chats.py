@@ -45,9 +45,9 @@ def delete_chat(chat_id: uuid.UUID, session: Session = Depends(get_session), cur
     chat_service.delete_chat(session, current_user.id, chat_id)
     return {"message": "Chat eliminado exitosamente"}
 
-from app.schemas.chat_lorebook_schema import ChatLorebookCreate, ChatLorebookRead, ChatLorebookUpdate
+from app.schemas.chat_lorebook_schema import ChatLorebookCreate, ChatLorebookDetails, ChatLorebookRead, ChatLorebookUpdate
 
-@router.get("/{chat_id}/lorebooks", response_model=list[ChatLorebookRead])
+@router.get("/{chat_id}/lorebooks", response_model=list[ChatLorebookDetails])
 def get_chat_lorebooks(chat_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
     return chat_service.get_chat_lorebooks(session, current_user.id, chat_id)
 

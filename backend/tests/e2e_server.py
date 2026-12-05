@@ -2,6 +2,8 @@
 
 import os
 import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Event
 from types import ModuleType
 
@@ -29,8 +31,13 @@ chroma.get_memories_collection = EmptyCollection
 chroma.get_lorebook_entries_collection = EmptyCollection
 sys.modules[chroma.__name__] = chroma
 
+from app.core import file_utils
+
+uploads = TemporaryDirectory(prefix="rphub-e2e-uploads-")
+file_utils.UPLOAD_DIR = Path(uploads.name)
+
 from app.main import app
-from app.services import message_service
+from app.services import message_service, post_service
 
 release_stream = Event()
 
@@ -49,6 +56,7 @@ def release_response():
 
 
 message_service.generate_character_response_stream = stream_response
+post_service.generate_character_response = lambda **kwargs: ("La guardia cambia al anochecer.", 1)
 
 if __name__ == "__main__":
     uvicorn.run(app, host="127.0.0.1", port=58000)

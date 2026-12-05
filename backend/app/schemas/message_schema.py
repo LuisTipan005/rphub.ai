@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel
+from app.schemas.lorebook_entry_schema import LorebookTrace
 
 class MessageCreate(BaseModel):
     content: str   # solo el mensaje del usuario; la respuesta del bot se genera internamente
@@ -12,6 +13,7 @@ class MessageVariantRead(BaseModel):
     status: str
     is_active: bool
     swipe_index: int
+    lorebook_trace: list[LorebookTrace] | None = None
     created_at: datetime
     
     class Config:

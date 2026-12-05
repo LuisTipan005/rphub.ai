@@ -13,14 +13,18 @@ from app.config import CHAT_MAX_ACTIVE_GENERATIONS
 from sqlmodel import Session, select
 from app.db.postgres import engine
 from app.models.chat import Chat
+from app.models.lorebook import Lorebook
+from app.models.lorebook_entry import LorebookEntry
 from app.models.message import Message, RoleEnum
 from app.models.message_variant import MessageVariant, VariantStatusEnum
 from app.schemas.message_schema import MessageCreate, MessageUpdate
-from app.repositories import message_repository, message_variant_repository, user_repository, chat_repository, lorebook_repository, chroma_repository
+from app.repositories import message_repository, message_variant_repository, user_repository, chat_repository, chroma_repository
 from app.services.chat_service import ensure_writable, get_chat
 from app.core.exceptions import AppException
 from app.services import character_service, persona_service
+from app.services.account_access import author_is_visible, ensure_generation_allowed
 from app.services.llm_client import generate_character_response, generate_character_response_stream
+from app.services.lorebook_activation import Candidate, MAX_SCAN_DEPTH, select_entries
 from app.services.prompt_builder import build_system_prompt
 from app.db.chroma import _embedding_function
 
@@ -32,40 +36,42 @@ def _usable_active_lorebook_ids(session: Session, user_id: uuid.UUID, chat_loreb
     active_ids = [cl.lorebook_id for cl in chat_lorebooks if cl.is_active]
     return filter_usable_lorebook_ids(session, user_id, active_ids)
 
-def get_activated_entries(session: Session, lorebook_ids: list[uuid.UUID], message_content: str, message_vector: list[float], n_results: int = 5) -> list[dict]:
-    """
-    Hybrid lorebook retrieval:
-    1. Keyword match (deterministic) — always included if the message triggers a keyword.
-    2. Semantic search (ChromaDB) — fills remaining slots up to n_results, using a pre-computed embedding.
-    """
-    # 1. Guaranteed keyword matches (still uses raw text for string matching)
-    keyword_entries = lorebook_repository.get_entries_matching_keywords(session, lorebook_ids, message_content)
-    keyword_entry_chroma_ids = {e.chroma_id for e in keyword_entries}
-    keyword_results = [
-        {"content": e.content, "priority": e.priority}
-        for e in sorted(keyword_entries, key=lambda e: -e.priority)
-    ]
+def _lorebook_context(session: Session, chat, messages: list[str]) -> tuple[list[dict], list[dict]]:
+    links = chat_repository.get_lorebooks_by_chat(session, chat.id)
+    book_ids = _usable_active_lorebook_ids(session, chat.user_id, links)
+    if not book_ids:
+        return [], []
 
-    # 2. Fill remaining slots with semantic search (uses pre-computed vector — no extra ONNX inference)
-    remaining_slots = max(0, n_results - len(keyword_results))
-    semantic_results = []
-    if remaining_slots > 0 and lorebook_ids:
-        chroma_results = chroma_repository.query_lorebook_entries(
-            [str(lid) for lid in lorebook_ids],
-            message_vector,
-            n_results=remaining_slots + len(keyword_entry_chroma_ids),  # over-fetch to account for deduplication
-        )
-        documents = chroma_results.get("documents", [[]])[0] if chroma_results else []
-        ids = chroma_results.get("ids", [[]])[0] if chroma_results else []
-        metadatas = chroma_results.get("metadatas", [[]])[0] if chroma_results else []
+    records = session.exec(
+        select(LorebookEntry, Lorebook).join(Lorebook, Lorebook.id == LorebookEntry.lorebook_id)
+        .where(Lorebook.id.in_(book_ids), LorebookEntry.enabled.is_(True))
+        .order_by(Lorebook.id, LorebookEntry.created_at, LorebookEntry.id)
+    ).all()
+    entries, trace = select_entries(
+        [
+            Candidate(str(entry.id), book.name, entry.title, entry.content, entry.keywords,
+                      entry.priority, entry.enabled, entry.activation_mode, book.scan_depth)
+            for entry, book in records
+        ],
+        messages,
+    )
+    return entries, [entry.model_dump() for entry in trace]
 
-        for doc, chroma_id, meta in zip(documents, ids, metadatas):
-            if chroma_id not in keyword_entry_chroma_ids:  # avoid duplicating keyword matches
-                semantic_results.append({"content": doc, "priority": meta.get("priority", 0)})
-                if len(semantic_results) >= remaining_slots:
-                    break
 
-    return keyword_results + semantic_results
+def _recent_user_messages(
+    session: Session, chat_id: uuid.UUID, *, limit: int, before_position: int | None = None,
+) -> list[str]:
+    statement = (
+        select(MessageVariant.content)
+        .join(Message, Message.id == MessageVariant.message_id)
+        .where(Message.chat_id == chat_id, Message.role == RoleEnum.user, MessageVariant.is_active.is_(True))
+        .order_by(Message.position.desc(), Message.id.desc())
+        .limit(limit)
+    )
+    if before_position is not None:
+        statement = statement.where(Message.position < before_position)
+    return [content or "" for content in reversed(session.exec(statement).all())]
+
 
 def get_messages(
     session: Session, user_id: uuid.UUID, chat_id: uuid.UUID,
@@ -80,7 +86,9 @@ MAX_HISTORY_MESSAGES = 30
 
 def build_message_history(session: Session, chat_id: uuid.UUID, up_to_position: int = None) -> list[dict]:
     # 1. Fetch last N recent messages (bounded)
-    messages = message_repository.get_messages_by_chat(session, chat_id, limit=MAX_HISTORY_MESSAGES + 1)
+    messages = message_repository.get_messages_by_chat(
+        session, chat_id, limit=MAX_HISTORY_MESSAGES + 1, before_position=up_to_position,
+    )
     
     recent_ids = {msg.id for msg in messages}
     formatted = []
@@ -147,6 +155,10 @@ def _summarize_chat_if_needed(chat_id: uuid.UUID) -> None:
 
     try:
         with Session(engine) as session:
+            chat = session.get(Chat, chat_id)
+            if not chat:
+                return
+            ensure_generation_allowed(session, chat.user_id)
             total_pos = message_repository.get_last_position(session, chat_id)
             if total_pos < 0:
                 return
@@ -236,25 +248,23 @@ def _message_payload(msg: Message, variant: MessageVariant) -> dict:
         "is_initial": msg.is_initial, "position": msg.position, "created_at": msg.created_at.isoformat(),
         "variants": [{
             "id": str(variant.id), "content": variant.content, "status": variant.status.value,
+            "lorebook_trace": variant.lorebook_trace,
             "is_active": True, "swipe_index": variant.swipe_index, "created_at": variant.created_at.isoformat(),
         }],
     }
 
 
-def _build_rag_system_prompt(session: Session, user_id: uuid.UUID, chat, query_text: str | None) -> str:
-    """Builds the system prompt with lorebooks + memories. The embedding is computed once and shared."""
+def _build_rag_system_prompt(session: Session, user_id: uuid.UUID, chat, lore_messages: list[str]) -> tuple[str, list[dict]]:
     t0 = time.perf_counter()
     char = character_service.get_character(session, user_id, chat.character_id)
+    if chat.scenario and not author_is_visible(session, user_id, chat.scenario.user_id):
+        raise AppException(404, "SCENARIO_NOT_FOUND", "Escenario no encontrado")
     persona = persona_service.get_persona(session, user_id, chat.persona_id)
-    query_text = query_text or char.name
+    query_text = (lore_messages[-1] if lore_messages else None) or char.name
 
     query_vector = _embedding_function([query_text])[0]
     t1 = time.perf_counter()
-
-    # Hybrid lorebook retrieval: keyword match (guaranteed) + semantic search (flexible)
-    active_lorebooks = chat_repository.get_lorebooks_by_chat(session, chat.id)
-    active_lorebook_ids = _usable_active_lorebook_ids(session, chat.user_id, active_lorebooks)
-    active_entries = get_activated_entries(session, active_lorebook_ids, query_text, query_vector)
+    active_entries, lorebook_trace = _lorebook_context(session, chat, lore_messages)
     t2 = time.perf_counter()
 
     # Semantic memories (reuses the same vector, zero extra ONNX cost)
@@ -275,7 +285,7 @@ def _build_rag_system_prompt(session: Session, user_id: uuid.UUID, chat, query_t
         "[TIMING] embedding=%.3fs lorebooks=%.3fs memories=%.3fs total_rag=%.3fs",
         t1 - t0, t2 - t1, t3 - t2, time.perf_counter() - t0,
     )
-    return system_prompt
+    return system_prompt, lorebook_trace
 
 
 GENERIC_LLM_ERROR = "No se pudo generar la respuesta. Inténtalo de nuevo."
@@ -289,7 +299,7 @@ _sqlite_admission_lock = threading.Lock()
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(timezone.utc)
 
 
 def _expire_generations(session: Session, chat_id: uuid.UUID | None = None) -> bool:
@@ -329,9 +339,13 @@ def _generation_admission(session: Session, user_id: uuid.UUID):
 
 
 def prepare_send_message(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_in: MessageCreate) -> GenerationJob:
+    ensure_generation_allowed(session, user_id)
     chat = get_chat(session, user_id, chat_id)
     ensure_writable(chat)
-    system_prompt = _build_rag_system_prompt(session, user_id, chat, message_in.content)
+    lore_messages = _recent_user_messages(session, chat_id, limit=MAX_SCAN_DEPTH - 1)
+    system_prompt, lorebook_trace = _build_rag_system_prompt(
+        session, user_id, chat, [*lore_messages, message_in.content],
+    )
 
     with _generation_admission(session, user_id):
         new_pos = message_repository.get_last_position(session, chat_id) + 1
@@ -345,7 +359,7 @@ def prepare_send_message(session: Session, user_id: uuid.UUID, chat_id: uuid.UUI
         history = build_message_history(session, chat_id)
         ast_var = MessageVariant(
             message_id=assistant_msg.id, content="", status=VariantStatusEnum.pending,
-            generation_user_id=user_id, generation_heartbeat_at=_utc_now(),
+            generation_user_id=user_id, generation_heartbeat_at=_utc_now(), lorebook_trace=lorebook_trace,
         )
         session.add(ast_var)
         job = GenerationJob(
@@ -359,6 +373,7 @@ def prepare_send_message(session: Session, user_id: uuid.UUID, chat_id: uuid.UUI
 
 
 def prepare_swipe(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, message_id: uuid.UUID) -> GenerationJob:
+    ensure_generation_allowed(session, user_id)
     chat = get_chat(session, user_id, chat_id)
     ensure_writable(chat)
     msg = message_repository.get_message_by_id(session, message_id)
@@ -368,7 +383,8 @@ def prepare_swipe(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, mess
         raise AppException(400, "INVALID_ROLE", "Solo se puede hacer swipe a mensajes del asistente")
 
     history = build_message_history(session, chat_id, up_to_position=msg.position)
-    system_prompt = _build_rag_system_prompt(session, user_id, chat, history[-1]["content"] if history else None)
+    lore_messages = _recent_user_messages(session, chat_id, limit=MAX_SCAN_DEPTH, before_position=msg.position)
+    system_prompt, lorebook_trace = _build_rag_system_prompt(session, user_id, chat, lore_messages)
 
     with _generation_admission(session, user_id):
         variants = message_variant_repository.get_variants_by_message(session, message_id)
@@ -379,7 +395,7 @@ def prepare_swipe(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, mess
         new_variant = MessageVariant(
             message_id=msg.id, content="", status=VariantStatusEnum.pending,
             swipe_index=max((variant.swipe_index for variant in variants), default=-1) + 1,
-            generation_user_id=user_id, generation_heartbeat_at=_utc_now(),
+            generation_user_id=user_id, generation_heartbeat_at=_utc_now(), lorebook_trace=lorebook_trace,
         )
         session.add(new_variant)
         job = GenerationJob(
@@ -422,6 +438,8 @@ def _run_generation(job: GenerationJob, publish) -> None:
     try:
         heartbeat.start()
         try:
+            with Session(engine) as session:
+                ensure_generation_allowed(session, job.user_id)
             chunks = generate_character_response_stream(job.model, job.system_prompt, job.history, job.temperature)
             try:
                 for chunk, tokens in chunks:

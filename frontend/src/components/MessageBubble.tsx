@@ -1,32 +1,18 @@
+import { LorebookContextList } from './LorebookContextList';
 import { useState, memo } from 'react';
 import { fetchEventSource } from '@microsoft/fetch-event-source';
-import ReactMarkdown from 'react-markdown';
-import { markdownComponents } from '../lib/markdownComponents';
+import { ChatMarkdown, ChatMessage, ChatTyping } from './ChatMessage';
+import { MessageActions } from './MessageActions';
+import type { MessageAction } from './MessageActions';
 import { ensureStreamOpened, streamErrorMessage, streamEventErrorMessage } from '../lib/api/streamErrors';
-import { useAuthStore } from '../store/authStore';
-import axios from 'axios';
-import { Trash2, Edit2, RotateCcw, Bookmark, Pin } from 'lucide-react';
+import { getFreshToken } from '../lib/api/client';
+import { Trash2, Edit2, RotateCcw, Bookmark, Pin, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { MessageRead } from '../types/message';
+
+const variantArrowClass = 'grid size-11 shrink-0 place-items-center rounded-lg text-white hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-primary disabled:text-white/30 disabled:hover:bg-transparent sm:size-9 pointer-coarse:size-11';
 
 // ── Shared helpers ──────────────────────────────────────────────────────────
 
-async function getFreshToken(): Promise<string> {
-  const token = useAuthStore.getState().accessToken;
-  if (!token) throw new Error('No token');
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1]));
-    if (payload.exp * 1000 - Date.now() < 30_000) {
-      const res = await axios.post(
-        `${import.meta.env.VITE_API_URL}/api/auth/refresh`,
-        {},
-        { withCredentials: true },
-      );
-      useAuthStore.getState().setAccessToken(res.data.access_token);
-      return res.data.access_token;
-    }
-  } catch { /* keep current token */ }
-  return token;
-}
 
 // ── Props ────────────────────────────────────────────────────────────────────
 
@@ -91,7 +77,13 @@ export const MessageBubble = memo(function MessageBubble({
     ? (msg.variants?.findIndex(v => v.id === activeVariant.id) ?? 0)
     : 0;
   const totalVariants = msg.variants?.length || 0;
+  const previousVariant = msg.variants?.[activeIndex - 1];
+  const nextVariant = msg.variants?.[activeIndex + 1];
+  const showVariants = msg.role === 'assistant' && totalVariants > 1 && !readOnly && !isEditing && !isSwiping && !isInlineSwipe;
   const content = activeVariant?.content || '';
+  const isUser = msg.role === 'user';
+  const name = isUser ? (personaName || 'Tú') : (characterName || 'Asistente');
+  const avatar = isUser ? personaAvatarUrl : characterAvatarUrl;
 
   const handleSwipe = async () => {
     if (isAnyStreaming) return;
@@ -161,118 +153,63 @@ export const MessageBubble = memo(function MessageBubble({
     setIsEditing(false);
   };
 
+  const actions: MessageAction[] = [
+    { label: msg.is_pinned ? 'Desfijar de la memoria' : 'Fijar en memoria', icon: Pin, onSelect: () => onPin(msg.id, !msg.is_pinned) },
+    { label: 'Recordar esto', icon: Bookmark, onSelect: () => onRemember(content) },
+    { label: 'Editar', icon: Edit2, onSelect: handleStartEdit },
+  ];
+  if (msg.role === 'assistant') {
+    actions.push({
+      label: activeVariant?.status === 'failed' ? 'Reintentar respuesta' : 'Generar otra respuesta',
+      icon: RotateCcw,
+      onSelect: handleSwipe,
+      disabled: isAnyStreaming,
+    });
+  }
+  actions.push({ label: 'Eliminar', icon: Trash2, destructive: true, onSelect: () => onDelete(msg.id) });
+
   return (
-    <div
-      className="group max-w-7xl mx-auto px-6 py-3 relative"
+    <ChatMessage
+      name={name}
+      avatar={avatar}
+      isUser={isUser}
+      isPinned={msg.is_pinned}
       style={{
-        transition: 'transform 400ms cubic-bezier(0.4, 0, 0.2, 1), opacity 400ms ease, height 150ms ease-out',
-        transform: isSwiping ? 'translateX(60px)' : 'translateX(0)',
-        opacity: isSwiping ? 0 : 1,
-        animation: !isSwiping && !isInlineSwipe ? 'slide-in-from-bottom 500ms ease both' : 'none',
+        transition: 'transform 400ms ease, opacity 400ms ease',
+        transform: isSwiping ? 'translateX(1rem)' : undefined,
+        opacity: isSwiping ? 0 : undefined,
       }}
-    >
-      {/* Header row */}
-      <div className="flex justify-between items-center mb-2">
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-10 rounded-full overflow-hidden bg-tile border border-white/10 shrink-0 shadow-glow-primary-sm">
-            {msg.role === 'user' ? (
-              personaAvatarUrl ? (
-                <img
-                  src={personaAvatarUrl.startsWith('http') ? personaAvatarUrl : `${import.meta.env.VITE_API_URL}${personaAvatarUrl}`}
-                  alt={personaName}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-muted/30 font-display text-lg">
-                  {personaName?.charAt(0) || 'T'}
-                </div>
-              )
-            ) : (
-              characterAvatarUrl ? (
-                <img
-                  src={characterAvatarUrl.startsWith('http') ? characterAvatarUrl : `${import.meta.env.VITE_API_URL}${characterAvatarUrl}`}
-                  alt={characterName}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-muted/30 font-display text-lg">
-                  {characterName?.charAt(0) || 'A'}
-                </div>
-              )
-            )}
-          </div>
-          <span className="block font-mono text-base uppercase tracking-widest text-white">
-            {msg.role === 'user' ? (personaName || 'Tú') : (characterName || 'Assistant')}
+      actions={!readOnly && <MessageActions author={name} align={isUser ? 'end' : 'start'} actions={actions} />}
+      footer={showVariants && (
+        <div role="group" aria-label="Variantes de respuesta"
+          className="mt-1 inline-flex max-w-full items-center rounded-xl border border-white/8 bg-panel">
+          <button type="button" aria-label="Respuesta anterior" className={variantArrowClass}
+            disabled={!previousVariant} onClick={() => previousVariant && onActivateVariant(msg.id, previousVariant.id)}>
+            <ChevronLeft size={17} aria-hidden="true" />
+          </button>
+          <span role="status" className="whitespace-nowrap px-1 text-xs text-white tabular-nums">
+            <span className="sr-only">Respuesta </span>{activeIndex + 1} de {totalVariants}
           </span>
+          <button type="button" aria-label="Respuesta siguiente" className={variantArrowClass}
+            disabled={!nextVariant} onClick={() => nextVariant && onActivateVariant(msg.id, nextVariant.id)}>
+            <ChevronRight size={17} aria-hidden="true" />
+          </button>
         </div>
-
-        {/* Hover Actions (no en una partida terminada) */}
-        {!readOnly && <div className="flex space-x-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-          <button
-            onClick={() => onPin(msg.id, !msg.is_pinned)}
-            className={`p-1 rounded ${msg.is_pinned ? 'text-primary bg-primary/10' : 'text-muted hover:text-primary-hover hover:bg-white/5'}`}
-            title={msg.is_pinned ? 'Desfijar' : 'Fijar en memoria'}
-          >
-            <Pin size={14} className={msg.is_pinned ? 'fill-current' : ''} />
-          </button>
-          <button
-            onClick={() => onRemember(content)}
-            className="p-1 text-muted hover:text-primary-hover hover:bg-white/5 rounded"
-            title="Recordar esto"
-          >
-            <Bookmark size={14} />
-          </button>
-          <button
-            onClick={handleStartEdit}
-            className="p-1 text-muted hover:text-primary-hover hover:bg-white/5 rounded"
-            title="Editar"
-          >
-            <Edit2 size={14} />
-          </button>
-          {msg.role === 'assistant' && (
-            <button
-              onClick={handleSwipe}
-              disabled={isAnyStreaming}
-              className="p-1 text-muted hover:text-primary hover:bg-white/5 rounded disabled:opacity-30"
-              title="Generar otra respuesta"
-            >
-              <RotateCcw size={14} className={isSwiping ? 'animate-spin' : ''} />
-            </button>
-          )}
-          <button
-            onClick={() => onDelete(msg.id)}
-            className="p-1 text-muted hover:text-danger hover:bg-danger/10 rounded"
-            title="Eliminar"
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>}
-      </div>
-
-      {/* Content area */}
+      )}
+    >
       {isInlineSwipe ? (
-        <div className="font-display text-[19px] leading-relaxed markdown-content whitespace-pre-wrap transition-all duration-150 ease-out">
-          {swipeContent ? (
-            <>
-              <ReactMarkdown components={markdownComponents}>{swipeContent}</ReactMarkdown>
-              {!swipeContent.endsWith('\n') && (
-                <span className="inline-block w-[2px] h-4 bg-primary ml-0.5 animate-pulse align-middle" />
-              )}
-            </>
-          ) : (
-            <span className="flex gap-1 items-center h-7">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:0ms]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:150ms]" />
-              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse [animation-delay:300ms]" />
-            </span>
-          )}
-        </div>
+        <>
+          {swipeContent && <ChatMarkdown>{swipeContent}</ChatMarkdown>}
+          <ChatTyping hasContent={!!swipeContent} />
+        </>
       ) : isEditing ? (
-        <div className="mt-2 space-y-2">
+        <div className="w-[32rem] max-w-full space-y-2">
           <textarea
             value={editDraft}
             onChange={e => setEditDraft(e.target.value)}
-            className="w-full bg-surface border border-white/10 rounded px-3 py-2 font-body text-sm text-foreground focus:border-primary focus:ring-1 focus:ring-primary outline-none min-h-[100px] resize-y"
+            aria-label="Editar mensaje"
+            autoFocus
+            className="min-h-24 w-full resize-y rounded-xl border border-white/12 bg-base px-3 py-2 font-body text-sm text-white outline-none focus:border-primary/55"
           />
           <div className="flex space-x-2 justify-end">
             <button onClick={() => setIsEditing(false)} className="px-3 py-1.5 text-xs text-muted hover:text-foreground">
@@ -287,43 +224,22 @@ export const MessageBubble = memo(function MessageBubble({
           </div>
         </div>
       ) : (
-        <div className="font-display text-[19px] leading-relaxed markdown-content whitespace-pre-wrap">
-          <ReactMarkdown components={markdownComponents}>{content}</ReactMarkdown>
-          {activeVariant?.status === 'pending' && (
-            <p role="status" className="text-sm text-muted">Generando respuesta…</p>
-          )}
+        <>
+          <ChatMarkdown>{content}</ChatMarkdown>
+          {activeVariant?.status === 'pending' && <ChatTyping hasContent={!!content} />}
           {activeVariant?.status === 'failed' && !readOnly && (
-            <button
-              type="button"
-              disabled={isAnyStreaming}
-              onClick={handleSwipe}
-              className="mt-2 text-sm text-primary underline disabled:opacity-50"
-            >
-              Reintentar respuesta
-            </button>
+            <p className="mt-2 text-sm text-muted">La respuesta se interrumpió.</p>
           )}
 
-          {msg.role === 'assistant' && totalVariants > 1 && !readOnly && (
-            <div className="flex items-center gap-3 mt-4 text-xs font-mono text-muted/60 opacity-0 group-hover:opacity-100 transition-opacity">
-              <button
-                disabled={activeIndex === 0}
-                onClick={() => onActivateVariant(msg.id, msg.variants![activeIndex - 1].id)}
-                className="hover:text-primary transition-colors disabled:opacity-30 disabled:hover:text-muted/60"
-              >
-                {'<'}
-              </button>
-              <span className="tracking-widest">{activeIndex + 1}/{totalVariants}</span>
-              <button
-                disabled={activeIndex === totalVariants - 1}
-                onClick={() => onActivateVariant(msg.id, msg.variants![activeIndex + 1].id)}
-                className="hover:text-primary transition-colors disabled:opacity-30 disabled:hover:text-muted/60"
-              >
-                {'>'}
-              </button>
-            </div>
+          {msg.role === 'assistant' && activeVariant?.lorebook_trace && activeVariant.status !== 'pending' && (
+            <details className="mt-3 rounded-lg border border-white/10 px-2.5 py-1.5 font-body text-xs">
+              <summary className="cursor-pointer text-foreground hover:text-white">Contexto del lorebook</summary>
+              <div className="mt-2"><LorebookContextList entries={activeVariant.lorebook_trace} /></div>
+            </details>
           )}
-        </div>
+
+        </>
       )}
-    </div>
+    </ChatMessage>
   );
 });
