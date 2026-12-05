@@ -4,6 +4,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel
 
+from app.core.llm_models import DEFAULT_CHAT_MODEL
 from app.schemas.chat_schema import ChatRead
 
 MissionStatusLiteral = Literal["in_progress", "completed"]
@@ -13,8 +14,9 @@ class MissionRunCreate(BaseModel):
     scenario_id: uuid.UUID
     character_id: uuid.UUID
     persona_id: uuid.UUID
-    model: str = "deepseek/deepseek-chat"
-    temperature: float = 1.0
+    model: str = DEFAULT_CHAT_MODEL
+    # Sin valor, se usa la temperatura recomendada del modelo
+    temperature: float | None = None
 
 
 class MissionRunStart(BaseModel):

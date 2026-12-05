@@ -7,6 +7,7 @@ import { useTags } from '../hooks/useTags';
 import { useAuthStore } from '../store/authStore';
 import type { LorebookRead } from '../types/lorebook';
 import { useCharacterLorebooks } from '../hooks/useCharacters';
+import { personalityHint } from '../lib/characterQuality';
 
 interface CharacterFormModalProps {
   isOpen: boolean;
@@ -249,6 +250,9 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
                   onChange={handleChange}
                   placeholder="Sabio, paciente, pero no tolera a los necios."
                 />
+                {personalityHint(formData.personality) && (
+                  <p role="status" className="-mt-2 text-xs text-muted">{personalityHint(formData.personality)}</p>
+                )}
 
                 {/* Scenario */}
                 <ExpandableTextField

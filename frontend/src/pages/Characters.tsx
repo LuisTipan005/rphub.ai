@@ -1,19 +1,21 @@
 import { isAxiosError } from 'axios';
 import { LoadMoreButton } from '../components/LoadMoreButton';
+import { useMutedWords } from '../hooks/useMutedWords';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useCharacters, useCreateCharacter, useUpdateCharacter, useDeleteCharacter, useUploadCharacterAvatar } from '../hooks/useCharacters';
 import { confirmCharacterDeletion } from '../lib/deletionConfirm';
 import { useCreateChat } from '../hooks/useChats';
-import { usePersonas } from '../hooks/usePersonas';
+import { useCreatePersona, usePersonas } from '../hooks/usePersonas';
 import { client } from '../lib/api/client';
 import { useAuthStore } from '../store/authStore';
 import { CharacterFormModal } from '../components/CharacterFormModal';
 import { CharacterDetailModal } from '../components/CharacterDetailModal';
-import { Plus, Edit2, Trash2, User, Search, Book } from 'lucide-react';
+import { Plus, Edit2, Trash2, User, Search, Book, LayoutGrid, List } from 'lucide-react';
 import { useTags } from '../hooks/useTags';
 import { useLorebooks } from '../hooks/useLorebooks';
+import { VISIBILITY_OPTIONS } from '../types/lorebook';
 import type { CharacterRead, CharacterCreate, CharacterUpdate } from '../types/character';
 
 const getImageUrl = (url: string | null | undefined) => {
@@ -22,9 +24,12 @@ const getImageUrl = (url: string | null | undefined) => {
   return `${import.meta.env.VITE_API_URL}${url}`;
 };
 
-export default function Characters() {
+export default function Characters({ mine = false }: { mine?: boolean }) {
   const user = useAuthStore(state => state.user);
+  const { isMuted } = useMutedWords();
+  const [listView, setListView] = useState(false);
   const createChat = useCreateChat();
+  const createPersona = useCreatePersona();
   const createCharacter = useCreateCharacter();
   const updateCharacter = useUpdateCharacter();
   const deleteCharacter = useDeleteCharacter();
@@ -34,6 +39,11 @@ export default function Characters() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [saveError, setSaveError] = useState<string>();
+  const [chatError, setChatError] = useState<string>();
+  const showChatError = (error: unknown) => {
+    const message = isAxiosError<{ error?: { message?: string } }>(error) ? error.response?.data?.error?.message : undefined;
+    setChatError(message ?? 'No se pudo iniciar el chat. Inténtalo de nuevo.');
+  };
   const [editingCharacter, setEditingCharacter] = useState<CharacterRead | null>(null);
   const [detailCharacter, setDetailCharacter] = useState<CharacterRead | null>(null);
 
@@ -45,13 +55,15 @@ export default function Characters() {
   const debouncedQuery = useDebouncedValue(searchQuery);
   const [selectedTagId, setSelectedTagId] = useState<string | null>(null);
   const {
-    items: filteredCharacters, isLoading, hasMore, isLoadingMore, loadMore,
-  } = useCharacters({ q: debouncedQuery, tagId: selectedTagId });
+    items: matchedCharacters, isLoading, isError, hasMore, isLoadingMore, loadMore,
+  } = useCharacters({ q: debouncedQuery, tagId: selectedTagId, mine, publicOnly: !mine });
+  const filteredCharacters = mine ? matchedCharacters : matchedCharacters.filter(character => !isMuted(character.name, character.short_description, character.description));
   const isFiltering = !!debouncedQuery.trim() || !!selectedTagId;
   const { data: tags = [] } = useTags();
   // Lorebooks públicos de la comunidad para la sección final (se oculta si no hay)
-  const { items: publicLorebooks } = useLorebooks({ scope: 'public', pageSize: 3 });
+  const { items: communityLorebooks } = useLorebooks({ scope: 'public', pageSize: 3, enabled: !mine });
 
+  const publicLorebooks = communityLorebooks.filter(book => !isMuted(book.name, book.description));
   const scrollToCatalog = () => document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
   const handleOpenModal = (char?: CharacterRead) => {
     setEditingCharacter(char || null);
@@ -102,6 +114,7 @@ export default function Characters() {
   };
 
   const handleStartChat = async (characterId: string) => {
+    setChatError(undefined);
     try {
       const personasRes = await client.get('/personas/');
       const personasList = personasRes.data;
@@ -113,8 +126,7 @@ export default function Characters() {
       }
 
       if (!personaId) {
-        const newPersonaRes = await client.post('/personas/', { name: 'Player' });
-        personaId = newPersonaRes.data.id;
+        personaId = (await createPersona.mutateAsync({ name: 'Player', is_default: false })).id;
       }
 
       // El chat más reciente con este personaje (el backend los devuelve ordenados)
@@ -129,16 +141,16 @@ export default function Characters() {
       const newChat = await createChat.mutateAsync({
         character_id: characterId,
         persona_id: personaId,
-        model: 'deepseek/deepseek-chat',
-        temperature: 1.0
       });
       navigate(`/chats/${newChat.id}`);
     } catch (error) {
-      console.error('Error al iniciar chat:', error);
+      setDetailCharacter(null);
+      showChatError(error);
     }
   };
 
   const handleNewChat = async (characterId: string) => {
+    setChatError(undefined);
     try {
       const personasRes = await client.get('/personas/');
       const personasList = personasRes.data;
@@ -146,28 +158,45 @@ export default function Characters() {
       let personaId = defaultPersona?.id || personasList?.[0]?.id;
 
       if (!personaId) {
-        const newPersonaRes = await client.post('/personas/', { name: 'Player' });
-        personaId = newPersonaRes.data.id;
+        personaId = (await createPersona.mutateAsync({ name: 'Player', is_default: false })).id;
       }
 
       const newChat = await createChat.mutateAsync({
         character_id: characterId,
         persona_id: personaId,
-        model: 'deepseek/deepseek-chat',
-        temperature: 1.0
       });
       navigate(`/chats/${newChat.id}`);
     } catch (error) {
-      console.error('Error al crear nueva historia:', error);
+      setDetailCharacter(null);
+      showChatError(error);
     }
   };
 
 
   return (
-    <div className="animate-in fade-in duration-700 bg-base min-h-screen text-foreground font-body">
+    <div className={`animate-in fade-in duration-700 text-foreground font-body ${mine ? 'mx-auto max-w-6xl' : 'min-h-screen bg-base'}`}>
 
-      {/* 1. Top Hero Banner (Cinematic Showcase) */}
-      <div className="relative w-full overflow-hidden h-[340px] sm:h-[380px] mb-12">
+      {mine && (
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-xl text-white sm:text-2xl">Personajes</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" aria-label="Vista de lista" aria-pressed={listView} onClick={() => setListView(value => !value)}
+              className="grid size-9 shrink-0 place-items-center rounded-lg border border-white/10 text-muted hover:text-white aria-pressed:border-primary/40 aria-pressed:text-primary">
+              {listView ? <List size={16} aria-hidden="true" /> : <LayoutGrid size={16} aria-hidden="true" />}
+            </button>
+            <button type="button" onClick={() => handleOpenModal()} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-ink hover:bg-primary-hover">
+              <Plus size={16} aria-hidden="true" /> Crear Personaje
+            </button>
+          </div>
+          <label className="flex w-full items-center gap-2 rounded-lg border border-white/10 bg-base px-3 focus-within:border-primary/60">
+            <Search size={16} className="shrink-0 text-muted" aria-hidden="true" />
+            <span className="sr-only">Buscar mis personajes</span>
+            <input type="search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="Buscar mis personajes"
+              className="w-full min-w-0 py-2 text-sm text-foreground outline-none placeholder:text-muted" />
+          </label>
+        </header>
+      )}
+      {!mine && <div className="relative mb-12 h-[340px] w-full overflow-hidden sm:h-[380px]">
         {/* Background Image & Edge-to-Edge Overlay Masks */}
         <div className="absolute inset-0 z-0">
           <img src="/mock-chars/hero_banner_1786822149808.jpg" alt="Hero" className="absolute inset-0 w-full h-full object-cover object-center" />
@@ -178,9 +207,9 @@ export default function Characters() {
         </div>
 
         {/* Centered Content Over Wide Banner */}
-        <div className="relative z-10 flex flex-col items-center justify-center h-full px-6 text-center animate-in zoom-in-95 duration-700 pt-8">
+        <div className="relative z-10 flex h-full flex-col items-center justify-center px-4 pt-8 text-center sm:px-6">
           <h1 className="font-display text-4xl md:text-5xl lg:text-6xl text-foreground font-medium tracking-wide drop-shadow-xl mb-8">
-            DESCUBRE Y CREA PERSONAJES
+            Descubre personajes
           </h1>
 
           {/* Floating Pill Search Bar */}
@@ -193,25 +222,19 @@ export default function Characters() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar personajes, arquetipos, etiquetas..."
-              className="flex-1 bg-transparent border-none py-3 px-4 font-body text-foreground placeholder:text-muted/60 outline-none text-sm md:text-base"
+              className="min-w-0 flex-1 bg-transparent border-none py-3 px-3 font-body text-foreground placeholder:text-muted/60 outline-none text-sm"
             />
-            <button
-              onClick={() => handleOpenModal()}
-              className="flex items-center gap-2 px-5 py-3 bg-primary text-ink hover:bg-primary-hover transition-colors rounded-[3px] font-body text-sm font-semibold whitespace-nowrap"
-            >
-              <Plus size={16} />
-              <span className="hidden sm:inline">Crear Personaje</span>
-            </button>
+
           </div>
-
+          <Link to="/settings?tab=personajes" className="mt-4 rounded-lg border border-white/15 bg-base/80 px-4 py-2 text-sm hover:border-primary/60">Mis personajes</Link>
         </div>
-      </div>
+      </div>}
 
-      <div className="w-full px-8 xl:px-12 py-8 space-y-16 pb-20">
+      <div className={`w-full ${mine ? 'space-y-5 py-5' : 'space-y-16 px-4 py-8 pb-20 sm:px-8 xl:px-12'}`}>
 
         {/* 2. Middle Section — Horizontal Featured Row */}
         {/* Los más recientes; con un filtro activo sobraría: repetiría el inicio del catálogo */}
-        {!isLoading && !isFiltering && filteredCharacters.length > 0 && (
+        {!mine && !isLoading && !isFiltering && filteredCharacters.length > 0 && (
           <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500">
             <div className="flex justify-between items-end border-b border-white/5 pb-3">
               <h2 className="text-2xl md:text-3xl font-display text-foreground tracking-tight">Novedades</h2>
@@ -274,7 +297,8 @@ export default function Characters() {
 
                 {/* 4. Main Character Grid ("Explorar Todos los Personajes") */}
         <div id="catalogo" className="scroll-mt-24">
-          <h2 className="text-xl font-display text-foreground tracking-tight mb-6 hidden md:block">Explorar Catálogo</h2>
+          {chatError && <p role="alert" className="mb-4 rounded-lg border border-danger/30 bg-danger/10 p-3 text-sm text-danger">{chatError}</p>}
+          {!mine && <h2 className="text-xl font-display text-foreground tracking-tight mb-6 hidden md:block">Explorar Catálogo</h2>}
 
           {isLoading ? (
             <div className="flex space-x-2 justify-center items-center h-64">
@@ -282,22 +306,24 @@ export default function Characters() {
               <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:150ms]"></div>
               <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:300ms]"></div>
             </div>
-          ) : filteredCharacters?.length === 0 ? (
+          ) : isError && filteredCharacters.length === 0 ? (
+            <p role="alert" className="rounded-lg border border-danger/30 p-4 text-sm text-danger">No se pudieron cargar los personajes.</p>
+          ) : filteredCharacters.length === 0 ? (
             <div className="bg-surface/30 p-16 rounded-card border border-white/5 text-center max-w-lg mx-auto">
               <p className="text-muted font-body">
-                {isFiltering ? 'Ningún personaje coincide con la búsqueda o la etiqueta.' : 'Todavía no hay personajes. Crea el primero.'}
+                {isFiltering ? 'Ningún personaje coincide con la búsqueda o la etiqueta.' : mine ? 'Todavía no has creado personajes.' : 'Todavía no hay personajes públicos.'}
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-5">
+            <div className={`grid gap-3 sm:gap-4 ${mine ? (listView ? 'grid-cols-1' : 'grid-cols-2 md:grid-cols-3') : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'}`}>
               {filteredCharacters?.map(char => (
                 <div
                   key={char.id}
-                  className="group relative bg-surface rounded-[4px] border border-white/5 overflow-hidden cursor-pointer transition-all duration-500 ease-out hover:-translate-y-1 hover:shadow-glow-primary hover:border-primary/40 flex flex-col justify-between h-full"
+                  className={`group relative flex h-full cursor-pointer flex-col justify-between overflow-hidden rounded-lg border border-white/10 bg-panel transition-colors hover:border-primary/40 ${mine && listView ? 'sm:flex-row sm:items-end' : ''}`}
                   onClick={() => setDetailCharacter(char)}
                 >
 
-                  <div className="flex-1 flex flex-col relative aspect-[3/4]">
+                  <div className={`relative flex flex-1 flex-col ${mine ? (listView ? 'min-h-32 sm:flex-auto sm:self-stretch' : 'aspect-[4/3]') : 'aspect-[3/4]'}`}>
                     <div className="absolute inset-0 overflow-hidden bg-tile">
                       {char.avatar_url ? (
                         <img src={getImageUrl(char.avatar_url)!} alt={char.name} className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-110" />
@@ -324,6 +350,7 @@ export default function Characters() {
                     </div>
                   </div>
 
+                  {mine && <span className="absolute top-2 left-2 rounded-md bg-base/90 px-2 py-1 text-xs text-white">{VISIBILITY_OPTIONS.find(option => option.value === char.visibility)?.short}</span>}
                   <div className="p-3 relative z-10 bg-surface border-t border-white/5">
                     <button
                       onClick={(e) => { e.stopPropagation(); handleStartChat(char.id); }}
@@ -335,19 +362,19 @@ export default function Characters() {
                   </div>
 
                   {/* Acciones de Edición en Hover (Esquina superior derecha) - SOLO PARA DUEÑOS */}
-                  {user?.id === char.user_id && (
-                    <div className="absolute top-2 right-2 flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-20">
+                  {mine && user?.id === char.user_id && (
+                    <div className="absolute top-2 right-2 flex flex-col gap-1.5 z-20">
                       <button
                         onClick={(e) => { e.stopPropagation(); handleOpenModal(char); }}
                         className="p-1.5 bg-base/80 backdrop-blur-md text-muted hover:text-foreground border border-white/10 rounded-[3px] transition-colors hover:bg-primary/20"
-                        title="Editar"
+                        title="Editar" aria-label={`Editar ${char.name}`}
                       >
                         <Edit2 size={13} />
                       </button>
                       <button
                         onClick={async (e) => { e.stopPropagation(); if (await confirmCharacterDeletion(char.id, char.name)) deleteCharacter.mutate(char.id); }}
                         className="p-1.5 bg-base/80 backdrop-blur-md text-muted hover:text-danger border border-white/10 rounded-[3px] transition-colors hover:bg-danger/20"
-                        title="Eliminar"
+                        title="Eliminar" aria-label={`Eliminar ${char.name}`}
                       >
                         <Trash2 size={13} />
                       </button>
@@ -361,11 +388,11 @@ export default function Characters() {
         </div>
 
         {/* 5. Lorebooks públicos de la comunidad (sección oculta si no hay ninguno) */}
-        {publicLorebooks.length > 0 && (
+        {!mine && publicLorebooks.length > 0 && (
           <div className="pt-8">
             <div className="flex justify-between items-end border-b border-white/5 pb-3 mb-6">
               <h2 className="text-xl font-display text-foreground tracking-tight">Mundos & Lorebooks de la comunidad</h2>
-              <button type="button" onClick={() => navigate('/lorebooks?tab=public')} className="text-sm font-body font-medium text-primary-hover hover:text-foreground transition-colors">
+              <button type="button" onClick={() => navigate('/lorebooks')} className="text-sm font-body font-medium text-primary-hover hover:text-foreground transition-colors">
                 Explorar Lorebooks &rarr;
               </button>
             </div>
@@ -374,7 +401,7 @@ export default function Characters() {
                 <button
                   key={lore.id}
                   type="button"
-                  onClick={() => navigate(`/lorebooks?tab=public&open=${lore.id}`)}
+                  onClick={() => navigate(`/lorebooks?open=${lore.id}`)}
                   className="group relative text-left bg-surface/80 backdrop-blur-md border border-white/5 rounded-[4px] p-5 transition-all duration-300 hover:border-primary/40 hover:-translate-y-1 hover:shadow-glow-primary flex items-start gap-4"
                 >
                   <div className="w-12 h-12 rounded-[3px] bg-tile flex items-center justify-center shrink-0 border border-white/5 text-primary-hover group-hover:bg-primary/10 transition-colors">

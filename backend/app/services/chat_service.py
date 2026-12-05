@@ -1,11 +1,14 @@
 import uuid
-from sqlmodel import Session
+from sqlmodel import Session, select
 from app.models.chat import Chat, MissionStatus
+from app.models.lorebook import Lorebook
 from app.models.message import Message, RoleEnum
 from app.schemas.chat_schema import ChatCreate, ChatUpdate
 from app.repositories import chat_repository, message_repository, scenario_repository
 from app.services import character_service, chat_cleanup, persona_service
+from app.services.account_access import ensure_generation_allowed
 from app.core.exceptions import AppException
+from app.core.llm_models import default_temperature
 from app.core.pagination import Page
 
 def get_chats(
@@ -32,6 +35,7 @@ def ensure_writable(chat: Chat) -> None:
 
 
 def create_chat(session: Session, user_id: uuid.UUID, chat_in: ChatCreate) -> Chat:
+    ensure_generation_allowed(session, user_id)
     # Con misión, el chat es una partida: se retoma la que esté en curso (ver mission_service)
     if chat_in.scenario_id:
         from app.services import mission_service
@@ -46,7 +50,7 @@ def create_chat(session: Session, user_id: uuid.UUID, chat_in: ChatCreate) -> Ch
     return create_chat_with(session, user_id, char, persona, chat_in.model, chat_in.temperature)
 
 
-def create_chat_with(session: Session, user_id: uuid.UUID, char, persona, model: str, temperature: float, scenario=None) -> Chat:
+def create_chat_with(session: Session, user_id: uuid.UUID, char, persona, model: str, temperature: float | None = None, scenario=None) -> Chat:
     """Crea el chat ya validado. Con `scenario`, es una partida de misión: empieza con el
     escenario de apertura, copia el objetivo y solo vincula los lorebooks de la misión
     (de la ficha del personaje, una partida solo usa nombre y personalidad)."""
@@ -56,7 +60,7 @@ def create_chat_with(session: Session, user_id: uuid.UUID, char, persona, model:
         character_id=char.id,
         scenario_id=scenario.id if scenario else None,
         model=model,
-        temperature=temperature,
+        temperature=default_temperature(model) if temperature is None else temperature,
     )
     if scenario:
         new_chat.current_objective = scenario.objective
@@ -141,7 +145,7 @@ def delete_chat(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID) -> Non
     chat_cleanup.purge_memory_vectors(chat_ids)
 
 from app.models.chat_lorebook import ChatLorebook
-from app.schemas.chat_lorebook_schema import ChatLorebookCreate, ChatLorebookUpdate
+from app.schemas.chat_lorebook_schema import ChatLorebookCreate, ChatLorebookDetails, ChatLorebookUpdate
 
 def link_lorebook(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, link_in: ChatLorebookCreate) -> ChatLorebook:
     chat = get_chat(session, user_id, chat_id)
@@ -156,9 +160,17 @@ def link_lorebook(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, link
     cl = ChatLorebook(chat_id=chat_id, lorebook_id=link_in.lorebook_id)
     return chat_repository.link_lorebook_to_chat(session, cl)
 
-def get_chat_lorebooks(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID) -> list[ChatLorebook]:
-    chat = get_chat(session, user_id, chat_id)
-    return chat_repository.get_lorebooks_by_chat(session, chat_id)
+def get_chat_lorebooks(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID) -> list[ChatLorebookDetails]:
+    from app.services.lorebook_service import filter_usable_lorebook_ids
+
+    get_chat(session, user_id, chat_id)
+    links = chat_repository.get_lorebooks_by_chat(session, chat_id)
+    allowed = filter_usable_lorebook_ids(session, user_id, [link.lorebook_id for link in links])
+    names = dict(session.exec(select(Lorebook.id, Lorebook.name).where(Lorebook.id.in_(allowed))).all()) if allowed else {}
+    return [
+        ChatLorebookDetails.model_validate(link).model_copy(update={"lorebook_name": names.get(link.lorebook_id)})
+        for link in links
+    ]
 
 def update_chat_lorebook(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, lorebook_id: uuid.UUID, update_in: ChatLorebookUpdate) -> ChatLorebook:
     chat = get_chat(session, user_id, chat_id)

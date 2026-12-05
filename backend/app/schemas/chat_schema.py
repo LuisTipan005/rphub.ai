@@ -3,12 +3,15 @@ from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel
 
+from app.core.llm_models import DEFAULT_CHAT_MODEL
+
 class ChatCreate(BaseModel):
     persona_id: uuid.UUID
     character_id: uuid.UUID
     scenario_id: Optional[uuid.UUID] = None
-    model: str = "deepseek/deepseek-chat"
-    temperature: float = 1.0
+    model: str = DEFAULT_CHAT_MODEL
+    # Sin valor, se usa la temperatura recomendada del modelo
+    temperature: Optional[float] = None
 
 class ChatRead(BaseModel):
     id: uuid.UUID

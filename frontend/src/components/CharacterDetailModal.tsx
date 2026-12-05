@@ -423,7 +423,6 @@ export function CharacterDetailModal({
               {isOwner && (
                 <button 
                   onClick={() => createPost.mutate({
-                    model: "deepseek/deepseek-chat",
                     chat_id: currentChat?.id || "00000000-0000-0000-0000-000000000000"
                   })}
                   disabled={createPost.isPending}

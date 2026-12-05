@@ -42,3 +42,5 @@ Obsidian_Structure_Graph/
 # Tests
 .pytest_cache/
 frontend/test-results/
+# Informes de backend/evals (respuestas reales del modelo)
+backend/eval_reports/

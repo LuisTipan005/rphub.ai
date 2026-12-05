@@ -58,6 +58,19 @@ AVAILABLE_MODELS: Dict[str, LLMModelConfig] = {
     ),
 }
 
-DEFAULT_CHAT_MODEL = "meta-llama/llama-3.3-70b-instruct"
+FALLBACK_TEMPERATURE = 0.8
+
+
+def default_temperature(model_id: str) -> float:
+    """Temperatura con la que empieza un chat: la recomendada para ese modelo. Con 1,0 el
+    personaje se desvía de su carácter y repite más; el usuario puede subirla en el chat."""
+    config = AVAILABLE_MODELS.get(model_id)
+    return config.recommended_temperature if config else FALLBACK_TEMPERATURE
+
+
+# Modelo con el que empiezan los chats, misiones, posts y comentarios (única fuente: el frontend no manda modelo
+# al crear un chat). También sustituye a un modelo que no esté en AVAILABLE_MODELS.
+DEFAULT_CHAT_MODEL = "deepseek/deepseek-chat"
 DEFAULT_SUMMARIZER_MODEL = "google/gemini-3.5-flash"
+# Si el modelo falla con un error reintentable (502, 503, 429...), se repite la llamada con este.
 FALLBACK_MODEL = "meta-llama/llama-3.3-70b-instruct"

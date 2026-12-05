@@ -49,8 +49,7 @@ def build_system_prompt(
     # 4. Lorebooks / World Info
     if active_lorebook_entries and len(active_lorebook_entries) > 0:
         system_prompt += "## World Information / Lore\n"
-        sorted_entries = sorted(active_lorebook_entries, key=lambda e: -e.get("priority", 0))
-        for entry in sorted_entries:
+        for entry in active_lorebook_entries:
             system_prompt += f"{resolve(entry['content'])}\n"
         system_prompt += "\n"
 
@@ -72,6 +71,7 @@ def build_system_prompt(
     system_prompt += f"- Never speak, act, or make decisions for {user_name}.\n"
     system_prompt += "- Use *asterisks* for actions and narration, and plain text for spoken dialogue.\n"
     system_prompt += f"- Stay strictly consistent with {char_name}'s personality and the scenario described above.\n"
+    system_prompt += f"- Always write in the language {user_name} writes in (for example, reply in Spanish if they write in Spanish), even though these instructions are in English.\n"
     
     if scenario:
         system_prompt += f"- You and {user_name} are experiencing this mission together.\n"
