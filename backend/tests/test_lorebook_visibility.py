@@ -86,3 +86,16 @@ def test_lorebook_search_filters_before_pagination_and_respects_visibility(alice
     assert [first.status_code, second.status_code, third.status_code] == [200, 200, 200]
     assert [book["name"] for book in first.json() + second.json()] == ["Faro interior", "Faro público"]
     assert third.json() == []
+
+
+def test_chat_lorebook_details_hide_the_name_when_access_is_revoked(alice, bob, make_chat):
+    chat_id = make_chat(alice)
+    book = bob.client.post("/api/lorebooks/", json={"name": "Mundo", "visibility": "public"}).json()
+    url = f"/api/chats/{chat_id}/lorebooks"
+    assert alice.client.post(url, json={"lorebook_id": book["id"]}).status_code == 201
+    [link] = alice.client.get(url).json()
+    assert link["lorebook_name"] == "Mundo"
+    assert bob.client.patch(f"/api/lorebooks/{book['id']}", json={"visibility": "private"}).status_code == 200
+    [link] = alice.client.get(url).json()
+    assert link["lorebook_name"] is None
+    assert bob.client.get(url).status_code == 404

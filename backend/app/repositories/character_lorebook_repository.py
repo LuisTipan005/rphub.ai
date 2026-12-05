@@ -14,11 +14,11 @@ class CharacterLorebookRepository:
         )
         return list(session.exec(statement).all())
 
-    def get_characters_by_lorebook(self, session: Session, lorebook_id: uuid.UUID) -> List[Character]:
+    def get_characters_by_lorebook(self, session: Session, lorebook_id: uuid.UUID, user_id: uuid.UUID) -> List[Character]:
         statement = (
             select(Character)
             .join(CharacterLorebook, Character.id == CharacterLorebook.character_id)
-            .where(CharacterLorebook.lorebook_id == lorebook_id)
+            .where(CharacterLorebook.lorebook_id == lorebook_id, Character.user_id == user_id)
         )
         return list(session.exec(statement).all())
 

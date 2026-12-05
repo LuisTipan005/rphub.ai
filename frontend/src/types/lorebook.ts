@@ -1,5 +1,13 @@
 import type { components } from "./api";
 
+export type LorebookEditorEntry = components["schemas"]["LorebookEditorEntry"];
+export type LorebookEditorSave = LorebookCreate & {
+  entries: LorebookEditorEntry[];
+  character_links?: Record<string, boolean>;
+};
+export type LorebookPreviewRequest = components["schemas"]["LorebookPreviewRequest"];
+export type LorebookTrace = components["schemas"]["LorebookTrace"];
+
 export type LorebookRead = components["schemas"]["LorebookRead"];
 export type LorebookCreate = components["schemas"]["LorebookCreate"];
 export type LorebookEntryRead = components["schemas"]["LorebookEntryRead"];

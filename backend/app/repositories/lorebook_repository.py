@@ -29,7 +29,10 @@ def create_lorebook_entry(session: Session, entry: LorebookEntry) -> LorebookEnt
     return entry
 
 def get_entries_by_lorebook(session: Session, lorebook_id: uuid.UUID) -> list[LorebookEntry]:
-    statement = select(LorebookEntry).where(LorebookEntry.lorebook_id == lorebook_id)
+    statement = (
+        select(LorebookEntry).where(LorebookEntry.lorebook_id == lorebook_id)
+        .order_by(LorebookEntry.created_at, LorebookEntry.id)
+    )
     return list(session.exec(statement).all())
 
 def delete_lorebook_entry(session: Session, entry: LorebookEntry) -> None:

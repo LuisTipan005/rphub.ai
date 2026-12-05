@@ -1,8 +1,9 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import List, Optional, TYPE_CHECKING
 import uuid
 
 from sqlmodel import SQLModel, Field, Relationship
+from app.models.types import UTCDateTime, utc_now
 from app.models.character import VisibilityEnum
 
 if TYPE_CHECKING:
@@ -20,10 +21,12 @@ class Lorebook(SQLModel, table=True):
     
     name: str
     description: Optional[str] = None
+    image_url: Optional[str] = None
+    scan_depth: int = Field(default=3, ge=1, le=10)
     visibility: VisibilityEnum = Field(default=VisibilityEnum.private)
     
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
+    updated_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
 
     user: Optional["User"] = Relationship(back_populates="lorebooks")
     entries: List["LorebookEntry"] = Relationship(back_populates="lorebook")

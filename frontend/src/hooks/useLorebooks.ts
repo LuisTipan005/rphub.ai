@@ -1,13 +1,8 @@
+import { isAxiosError } from "axios";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePaginatedList } from "./usePaginatedList";
 import { client } from "../lib/api/client";
-import type { 
-  LorebookRead, 
-  LorebookCreate, 
-  LorebookEntryRead, 
-  LorebookEntryCreate, 
-  LorebookEntryUpdate 
-} from "../types/lorebook";
+import type { LorebookRead, LorebookEditorSave, LorebookPreviewRequest, LorebookTrace, LorebookEntryRead } from "../types/lorebook";
 
 // includePublic: añade los lorebooks públicos de otros usuarios (para vincularlos).
 // La clave empieza por "lorebooks", así que las invalidaciones existentes también la refrescan.
@@ -32,31 +27,41 @@ export const useLorebooks = ({ includePublic = false, q, scope, enabled, pageSiz
     { enabled, pageSize, staleTime: 5 * 60 * 1000 },
   );
 
-export const useCreateLorebook = () => {
+export function useSaveLorebookEditor() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (data: LorebookCreate) => {
-      const res = await client.post("/lorebooks/", data);
-      return res.data;
+    mutationFn: async ({ id, data, photo }: { id?: string; data: LorebookEditorSave; photo?: File }) => {
+      const form = new FormData();
+      form.append("draft", JSON.stringify(data));
+      if (id) form.append("lorebook_id", id);
+      if (photo) form.append("photo", photo);
+      try {
+        return (await client.post<LorebookRead>("/lorebooks/editor", form)).data;
+      } catch (error) {
+        const message = isAxiosError<{ error?: { message?: string } }>(error) && error.response?.data?.error?.message;
+        throw new Error(message || "No se pudo guardar el lorebook.");
+      }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["lorebooks"] });
+    onSuccess: async (_, { data }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["lorebooks"] }),
+        ...Object.keys(data.character_links ?? {}).map(id => queryClient.invalidateQueries({ queryKey: ["characters", id, "lorebooks"] })),
+      ]);
     },
   });
-};
+}
 
-export const useUpdateLorebook = () => {
-  const queryClient = useQueryClient();
+export function usePreviewLorebook() {
   return useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: import("../types/lorebook").LorebookUpdate }) => {
-      const res = await client.patch(`/lorebooks/${id}`, data);
-      return res.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["lorebooks"] });
+    mutationFn: async (draft: LorebookPreviewRequest) => {
+      try {
+        return (await client.post<LorebookTrace[]>("/lorebooks/preview", draft)).data;
+      } catch {
+        throw new Error("No se pudo calcular la vista previa.");
+      }
     },
   });
-};
+}
 
 export const useDeleteLorebook = () => {
   const queryClient = useQueryClient();
@@ -80,45 +85,6 @@ export const useLorebookEntries = (lorebookId: string) => {
     },
     enabled: !!lorebookId,
     staleTime: 5 * 60 * 1000,
-  });
-};
-
-export const useCreateLorebookEntry = () => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ lorebookId, data }: { lorebookId: string; data: LorebookEntryCreate }) => {
-      const res = await client.post(`/lorebooks/${lorebookId}/entries`, data);
-      return res.data;
-    },
-    onSuccess: (_, { lorebookId }) => {
-      queryClient.invalidateQueries({ queryKey: ["lorebooks", lorebookId, "entries"] });
-    },
-  });
-};
-
-export const useUpdateLorebookEntry = () => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ lorebookId, entryId, data }: { lorebookId: string; entryId: string; data: LorebookEntryUpdate }) => {
-      const res = await client.patch(`/lorebooks/${lorebookId}/entries/${entryId}`, data);
-      return res.data;
-    },
-    onSuccess: (_, { lorebookId }) => {
-      queryClient.invalidateQueries({ queryKey: ["lorebooks", lorebookId, "entries"] });
-    },
-  });
-};
-
-export const useDeleteLorebookEntry = () => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ lorebookId, entryId }: { lorebookId: string; entryId: string }) => {
-      const res = await client.delete(`/lorebooks/${lorebookId}/entries/${entryId}`);
-      return res.data;
-    },
-    onSuccess: (_, { lorebookId }) => {
-      queryClient.invalidateQueries({ queryKey: ["lorebooks", lorebookId, "entries"] });
-    },
   });
 };
 

@@ -1,18 +1,35 @@
+import logging
 import uuid
 from typing import Literal
+from fastapi import UploadFile
 from sqlalchemy import func
 from sqlmodel import Session, select
-from app.models.character import VisibilityEnum
+from app.models.character import Character, VisibilityEnum
+from app.services.account_access import author_is_visible, visible_authors
 from app.models.character_lorebook import CharacterLorebook
 from app.models.lorebook import Lorebook
 from app.models.lorebook_entry import LorebookEntry
-from app.schemas.lorebook_schema import LorebookCreate, LorebookUpdate
-from app.schemas.lorebook_entry_schema import LorebookEntryCreate, LorebookEntryUpdate, LorebookEntryRead
-from app.repositories import lorebook_repository, chroma_repository
+from app.schemas.lorebook_schema import LorebookCreate, LorebookEditorSave, LorebookPreviewRequest, LorebookRead, LorebookUpdate
+from app.schemas.lorebook_entry_schema import LorebookEntryCreate, LorebookEntryUpdate, LorebookEntryRead, LorebookTrace
+from app.repositories import chroma_repository, lorebook_repository
+from app.core.file_utils import delete_owned_upload, replace_owned_upload, save_upload_file
+from app.services.lorebook_activation import Candidate, select_entries
 from app.core.exceptions import AppException
 from app.core.pagination import Page, like_pattern, paginate
 
 LorebookScope = Literal["mine", "linked", "public"]
+logger = logging.getLogger(__name__)
+UNINDEXED_ENTRY_PREFIX = "entry:"
+
+
+def _delete_legacy_vectors(chroma_ids: list[str]) -> None:
+    for chroma_id in chroma_ids:
+        if chroma_id.startswith(UNINDEXED_ENTRY_PREFIX):
+            continue
+        try:
+            chroma_repository.delete_lorebook_entry_vector(chroma_id)
+        except Exception:
+            logger.exception("No se pudo eliminar el índice antiguo de la entrada %s", chroma_id)
 
 
 def get_lorebooks(
@@ -23,21 +40,24 @@ def get_lorebooks(
     q: str | None = None,
     scope: LorebookScope | None = None,
 ) -> list:
-    """Listado de lorebooks, ordenado por nombre. Los no listados nunca aparecen en
-    listados: solo se usan si se conoce el id.
+    """Listado de lorebooks por nombre. Los privados y no listados aparecen
+    en las colecciones de su autor.
 
     - sin `scope`: los del usuario; con `include_public`, también los públicos de otros
       (es lo que usa el selector para vincular).
     - `scope="mine"`: los del usuario.
     - `scope="linked"`: los del usuario que usa al menos uno de sus personajes.
-    - `scope="public"`: los públicos de cualquier usuario (la pestaña "Globales").
+    - `scope="public"`: los públicos de cualquier usuario.
     """
     if scope == "public":
         statement = select(Lorebook).where(Lorebook.visibility == VisibilityEnum.public)
     elif scope == "linked":
-        used_by_a_character = select(CharacterLorebook.lorebook_id).where(
-            CharacterLorebook.lorebook_id == Lorebook.id
-        ).exists()
+        used_by_a_character = (
+            select(CharacterLorebook.lorebook_id)
+            .join(Character, Character.id == CharacterLorebook.character_id)
+            .where(CharacterLorebook.lorebook_id == Lorebook.id, Character.user_id == user_id)
+            .exists()
+        )
         statement = select(Lorebook).where(Lorebook.user_id == user_id, used_by_a_character)
     elif include_public and scope is None:
         statement = select(Lorebook).where(
@@ -45,6 +65,8 @@ def get_lorebooks(
         )
     else:
         statement = select(Lorebook).where(Lorebook.user_id == user_id)
+    if scope == "public" or (include_public and scope is None):
+        statement = statement.where(visible_authors(session, user_id, Lorebook.user_id))
     if q and q.strip():
         statement = statement.where(Lorebook.name.ilike(like_pattern(q.strip()), escape="\\"))
     statement = statement.order_by(func.lower(Lorebook.name), Lorebook.id)
@@ -58,7 +80,6 @@ def get_lorebooks(
         .group_by(LorebookEntry.lorebook_id)
     ).all()) if lbs else {}
 
-    from app.schemas.lorebook_schema import LorebookRead
     return [LorebookRead(**lb.model_dump(), entries_count=counts.get(lb.id, 0)) for lb in lbs]
 
 def create_lorebook(session: Session, user_id: uuid.UUID, lorebook_in: LorebookCreate) -> Lorebook:
@@ -80,7 +101,7 @@ def can_use_lorebook(lb: Lorebook, user_id: uuid.UUID) -> bool:
 def get_usable_lorebook(session: Session, current_user_id: uuid.UUID, lorebook_id: uuid.UUID) -> Lorebook:
     """Para vincular: permite lorebooks propios o públicos/no listados. Editar/borrar sigue usando get_lorebook (solo dueño)."""
     lb = lorebook_repository.get_lorebook_by_id(session, lorebook_id)
-    if not lb or not can_use_lorebook(lb, current_user_id):
+    if not lb or not can_use_lorebook(lb, current_user_id) or not author_is_visible(session, current_user_id, lb.user_id):
         # 404 en ambos casos para no revelar que existe un lorebook privado ajeno
         raise AppException(404, "LOREBOOK_NOT_FOUND", "Lorebook no encontrado")
     return lb
@@ -91,6 +112,7 @@ def filter_usable_lorebook_ids(session: Session, user_id: uuid.UUID, lorebook_id
         return []
     statement = select(Lorebook.id).where(
         Lorebook.id.in_(lorebook_ids),
+        visible_authors(session, user_id, Lorebook.user_id),
         (Lorebook.user_id == user_id) | (Lorebook.visibility != VisibilityEnum.private),
     )
     return list(session.exec(statement).all())
@@ -99,118 +121,152 @@ def update_lorebook(session: Session, current_user_id: uuid.UUID, lorebook_id: u
     lb = get_lorebook(session, current_user_id, lorebook_id)
     update_data = lb_in.model_dump(exclude_unset=True)
     for key, value in update_data.items():
-        if value is None and key in {"name", "visibility"}:
+        if value is None and key in {"name", "visibility", "scan_depth"}:
             continue  # columnas obligatorias: un null explícito no las borra
         setattr(lb, key, value)
     return lorebook_repository.update_lorebook(session, lb)
 
+def preview_lorebook(data: LorebookPreviewRequest) -> list[LorebookTrace]:
+    candidates = [
+        Candidate(
+            entry_id=str(entry.id) if entry.id else f"draft-{index:08d}",
+            lorebook_name=data.name or "Lorebook",
+            scan_depth=data.scan_depth,
+            **entry.model_dump(exclude={"id"}),
+        )
+        for index, entry in enumerate(data.entries)
+    ]
+    return select_entries(candidates, data.messages)[1]
+
+
+async def save_editor(
+    session: Session, user_id: uuid.UUID, data: LorebookEditorSave,
+    lorebook_id: uuid.UUID | None, photo: UploadFile | None,
+) -> LorebookRead:
+    if not data.name.strip():
+        raise AppException(422, "LOREBOOK_NAME_REQUIRED", "Escribe un nombre para el lorebook.")
+    if any(entry.enabled and not entry.content.strip() for entry in data.entries):
+        raise AppException(422, "LOREBOOK_CONTENT_REQUIRED", "Completa el contenido de cada entrada habilitada.")
+
+    fields = data.model_dump(exclude={"entries", "character_links"})
+    fields["name"] = data.name.strip()
+    if lorebook_id:
+        lorebook = get_lorebook(session, user_id, lorebook_id)
+        session.execute(select(Lorebook.id).where(Lorebook.id == lorebook.id).with_for_update())
+    else:
+        lorebook = Lorebook(**fields, user_id=user_id)
+
+    existing = {entry.id: entry for entry in lorebook_repository.get_entries_by_lorebook(session, lorebook.id)}
+    requested_ids = [entry.id for entry in data.entries if entry.id is not None]
+    if len(requested_ids) != len(set(requested_ids)) or any(entry_id not in existing for entry_id in requested_ids):
+        raise AppException(422, "LOREBOOK_INVALID_ENTRIES", "La selección de entradas no es válida. Vuelve a abrir el editor.")
+
+    if data.character_links:
+        owned_ids = set(session.exec(select(Character.id).where(
+            Character.user_id == user_id, Character.id.in_(data.character_links),
+        )).all())
+        if owned_ids != data.character_links.keys():
+            raise AppException(422, "LOREBOOK_INVALID_CHARACTERS", "Solo puedes cambiar vínculos con personajes de tu cuenta.")
+
+    old_url = lorebook.image_url
+    book_id = lorebook.id
+    removed_entries = [existing[entry_id] for entry_id in existing.keys() - set(requested_ids)]
+    removed_vectors = [entry.chroma_id for entry in removed_entries]
+    new_url = None
+    try:
+        if photo:
+            new_url = await save_upload_file(photo, "lorebooks", lorebook.id)
+            lorebook.image_url = new_url
+        for field, value in fields.items():
+            setattr(lorebook, field, value)
+        session.add(lorebook)
+        session.flush()
+        for draft in data.entries:
+            values = draft.model_dump(exclude={"id"})
+            if draft.id:
+                for field, value in values.items():
+                    setattr(existing[draft.id], field, value)
+            else:
+                session.add(LorebookEntry(lorebook_id=lorebook.id, chroma_id=f"{UNINDEXED_ENTRY_PREFIX}{uuid.uuid4()}", **values))
+        for entry in removed_entries:
+            session.delete(entry)
+        if data.character_links:
+            update_editor_links(session, lorebook.id, data.character_links)
+        session.commit()
+    except Exception:
+        session.rollback()
+        if new_url:
+            delete_owned_upload(new_url, "lorebooks", book_id)
+        raise
+
+    replace_owned_upload(old_url, new_url or old_url, "lorebooks", book_id)
+    _delete_legacy_vectors(removed_vectors)
+    return LorebookRead.model_validate(lorebook).model_copy(update={"entries_count": len(data.entries)})
+
+
+def update_editor_links(session: Session, lorebook_id: uuid.UUID, changes: dict[uuid.UUID, bool]) -> None:
+    existing_links = session.exec(select(CharacterLorebook).where(
+        CharacterLorebook.lorebook_id == lorebook_id,
+        CharacterLorebook.character_id.in_(changes),
+    )).all()
+    linked_ids = {link.character_id for link in existing_links}
+    for character_id, link in changes.items():
+        if link and character_id not in linked_ids:
+            session.add(CharacterLorebook(character_id=character_id, lorebook_id=lorebook_id))
+    for link in existing_links:
+        if not changes[link.character_id]:
+            session.delete(link)
+
+
 def delete_lorebook(session: Session, current_user_id: uuid.UUID, lorebook_id: uuid.UUID) -> None:
     lb = get_lorebook(session, current_user_id, lorebook_id)
-    
-    # Hay que eliminar también las entradas en ChromaDB para no dejar basura
-    entries = lorebook_repository.get_entries_by_lorebook(session, lorebook_id)
-    for e in entries:
-        chroma_repository.delete_lorebook_entry_vector(e.chroma_id)
-        
+    image_url = lb.image_url
+    indexed_entries = [entry.chroma_id for entry in lb.entries]
+    for item in [*lb.entries, *lb.chat_lorebooks, *lb.scenario_lorebooks, *lb.character_lorebooks]:
+        session.delete(item)
     lorebook_repository.delete_lorebook(session, lb)
+    delete_owned_upload(image_url, "lorebooks", lorebook_id)
+    _delete_legacy_vectors(indexed_entries)
+
 
 def get_lorebook_entries(session: Session, current_user_id: uuid.UUID, lorebook_id: uuid.UUID) -> list[LorebookEntryRead]:
-    # Leer las entradas: basta con poder usar el lorebook (tuyo, o público / no listado
-    # de otro). Su contenido ya llega al prompt de quien lo vincula. Editar sigue
-    # reservado al dueño.
     get_usable_lorebook(session, current_user_id, lorebook_id)
     entries = lorebook_repository.get_entries_by_lorebook(session, lorebook_id)
-    if not entries:
-        return []
-    
-    # Content is now stored directly in Postgres — no Chroma roundtrip needed for CRUD
-    return [
-        LorebookEntryRead(
-            id=e.id,
-            lorebook_id=e.lorebook_id,
-            content=e.content,
-            priority=e.priority,
-            created_at=e.created_at
-        )
-        for e in entries
-    ]
+    return [LorebookEntryRead.model_validate(entry) for entry in entries]
+
 
 def create_lorebook_entry(session: Session, current_user_id: uuid.UUID, lorebook_id: uuid.UUID, entry_in: LorebookEntryCreate) -> LorebookEntryRead:
-    lb = get_lorebook(session, current_user_id, lorebook_id)
-    chroma_id = str(uuid.uuid4())
-    
-    # Persist content in Postgres (source of truth for CRUD)
-    new_entry = LorebookEntry(
-        lorebook_id=lorebook_id,
-        content=entry_in.content,
-        priority=entry_in.priority,
-        chroma_id=chroma_id
-    )
-    lorebook_repository.create_lorebook_entry(session, new_entry)
-    
-    # Sync to Chroma (index for semantic search during chat)
-    chroma_repository.add_lorebook_entry_vector(
-        chroma_id=chroma_id,
-        content=entry_in.content,
-        lorebook_id=str(lorebook_id),
-        priority=entry_in.priority
-    )
-    
-    return LorebookEntryRead(
-        id=new_entry.id,
-        lorebook_id=new_entry.lorebook_id,
-        content=new_entry.content,
-        priority=new_entry.priority,
-        created_at=new_entry.created_at
-    )
+    get_lorebook(session, current_user_id, lorebook_id)
+    entry = LorebookEntry(lorebook_id=lorebook_id, chroma_id=f"{UNINDEXED_ENTRY_PREFIX}{uuid.uuid4()}", **entry_in.model_dump())
+    return LorebookEntryRead.model_validate(lorebook_repository.create_lorebook_entry(session, entry))
 
-def update_lorebook_entry(session: Session, current_user_id: uuid.UUID, lorebook_id: uuid.UUID, entry_id: uuid.UUID, entry_in: LorebookEntryUpdate) -> LorebookEntryRead:
-    lb = get_lorebook(session, current_user_id, lorebook_id)
+
+def _owned_entry(session: Session, user_id: uuid.UUID, lorebook_id: uuid.UUID, entry_id: uuid.UUID) -> LorebookEntry:
+    get_lorebook(session, user_id, lorebook_id)
     entry = lorebook_repository.get_lorebook_entry_by_id(session, entry_id)
     if not entry or entry.lorebook_id != lorebook_id:
         raise AppException(404, "ENTRY_NOT_FOUND", "Entrada no encontrada en este Lorebook")
+    return entry
 
-    update_data = entry_in.model_dump(exclude_unset=True)
-    for field, value in update_data.items():
-        setattr(entry, field, value)
 
-    session.add(entry)
+def update_lorebook_entry(session: Session, current_user_id: uuid.UUID, lorebook_id: uuid.UUID, entry_id: uuid.UUID, entry_in: LorebookEntryUpdate) -> LorebookEntryRead:
+    entry = _owned_entry(session, current_user_id, lorebook_id, entry_id)
+    for field, value in entry_in.model_dump(exclude_unset=True).items():
+        if value is not None or field == "keywords":
+            setattr(entry, field, value)
     session.commit()
-    session.refresh(entry)
+    return LorebookEntryRead.model_validate(entry)
 
-    # CRITICAL: keep Chroma in sync whenever content or priority changes
-    chroma_repository.update_lorebook_entry_vector(
-        chroma_id=entry.chroma_id,
-        content=entry.content,
-        lorebook_id=str(lorebook_id),
-        priority=entry.priority
-    )
-
-    return LorebookEntryRead(
-        id=entry.id,
-        lorebook_id=entry.lorebook_id,
-        content=entry.content,
-        priority=entry.priority,
-        created_at=entry.created_at
-    )
 
 def delete_lorebook_entry(session: Session, user_id: uuid.UUID, lorebook_id: uuid.UUID, entry_id: uuid.UUID) -> None:
-    # 1. Validar que el lorebook pertenezca al usuario
-    get_lorebook(session, user_id, lorebook_id)
-
-    # 2. Obtener y eliminar de Postgres
-    entry = lorebook_repository.get_lorebook_entry_by_id(session, entry_id)
-    if not entry or entry.lorebook_id != lorebook_id:
-        raise AppException(404, "NOT_FOUND", "Entrada de lorebook no encontrada")
-    
+    entry = _owned_entry(session, user_id, lorebook_id, entry_id)
     chroma_id = entry.chroma_id
     lorebook_repository.delete_lorebook_entry(session, entry)
+    _delete_legacy_vectors([chroma_id])
 
-    # 3. Eliminar vector de ChromaDB
-    chroma_repository.delete_lorebook_entry_vector(chroma_id)
 
 def get_characters(session: Session, user_id: uuid.UUID, lorebook_id: uuid.UUID) -> list:
-    """Gets all characters linked to this lorebook."""
+    """Get the current user’s characters linked to this lorebook."""
     get_lorebook(session, user_id, lorebook_id)
     from app.repositories.character_lorebook_repository import character_lorebook_repo
-    return character_lorebook_repo.get_characters_by_lorebook(session, lorebook_id)
+    return character_lorebook_repo.get_characters_by_lorebook(session, lorebook_id, user_id)

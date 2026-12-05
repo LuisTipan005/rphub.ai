@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { BookOpen, Check, ChevronDown, Search, X } from 'lucide-react';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useLorebooks } from '../hooks/useLorebooks';
+import { lorebookImageUrl } from '../lib/lorebookImageUrl';
 import type { LorebookRead } from '../types/lorebook';
 import { LoadMoreButton } from './LoadMoreButton';
 
@@ -94,6 +95,7 @@ export function CharacterLorebookPicker({ selected, onToggle, userId, disabled }
           <ul aria-label="Lorebooks disponibles" className="mt-2 max-h-52 space-y-1 overflow-y-auto custom-scrollbar">
             {items.map(lorebook => {
               const isSelected = selectedIds.has(lorebook.id);
+              const cover = lorebookImageUrl(lorebook.image_url);
               return (
                 <li key={lorebook.id}>
                   <button
@@ -103,7 +105,10 @@ export function CharacterLorebookPicker({ selected, onToggle, userId, disabled }
                     onClick={() => onToggle(lorebook)}
                     className="flex w-full items-center justify-between gap-2 rounded px-3 py-2 text-left text-sm text-foreground hover:bg-white/5 aria-pressed:bg-primary/10 disabled:opacity-60"
                   >
-                    <span className="min-w-0 break-words">
+                    <span className="grid h-11 w-10 shrink-0 place-items-center overflow-hidden rounded-md bg-tile text-muted">
+                      {cover ? <img src={cover} alt="" loading="lazy" className="h-full w-full object-cover" /> : <BookOpen size={17} aria-hidden="true" />}
+                    </span>
+                    <span className="min-w-0 flex-1 break-words">
                       {lorebook.name}
                       {lorebook.user_id !== userId && <span className="ml-2 text-xs text-muted">Público</span>}
                     </span>

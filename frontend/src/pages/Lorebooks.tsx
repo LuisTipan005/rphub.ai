@@ -1,50 +1,45 @@
 import { LoadMoreButton } from '../components/LoadMoreButton';
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useMutedWords } from '../hooks/useMutedWords';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useAuthStore } from '../store/authStore';
 import { 
   useLorebooks, 
-  useCreateLorebook, 
-  useUpdateLorebook, 
   useDeleteLorebook,
   useLorebookEntries,
-  useCreateLorebookEntry,
-  useUpdateLorebookEntry,
-  useDeleteLorebookEntry,
   type LorebookScope,
 } from '../hooks/useLorebooks';
+import { lorebookImageUrl } from '../lib/lorebookImageUrl';
 import { LorebookFormModal } from '../components/LorebookFormModal';
-import { LorebookEntryFormModal } from '../components/LorebookEntryFormModal';
-import { Plus, Edit2, Trash2, Book, ArrowLeft, AlignLeft } from 'lucide-react';
-import type { LorebookRead, LorebookCreate, LorebookUpdate, LorebookEntryRead, LorebookEntryCreate } from '../types/lorebook';
+import { ArrowLeft, ArrowUpRight, BookOpen, ChevronDown, Edit2, KeyRound, Loader2, PauseCircle, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
+import type { LorebookEntryRead, LorebookRead } from '../types/lorebook';
 import { VISIBILITY_OPTIONS } from '../types/lorebook';
 
-const TABS: { value: LorebookScope; label: string; empty: string }[] = [
-  { value: 'mine', label: 'Todos', empty: 'No tienes lorebooks que coincidan.' },
+const TABS = [
+  { value: 'mine', label: 'Todos', empty: 'Tu biblioteca está vacía.' },
   { value: 'linked', label: 'Vinculados', empty: 'Ninguno de tus lorebooks está vinculado a un personaje.' },
-  { value: 'public', label: 'Globales', empty: 'Todavía no hay lorebooks públicos.' },
-];
+] as const satisfies { value: LorebookScope; label: string; empty: string }[];
 
-const isScope = (value: string | null): value is LorebookScope => TABS.some(t => t.value === value);
+const visibilityBadgeClass = 'rounded-md border border-white/15 bg-base/90 px-2.5 py-1 text-xs font-medium text-white';
+const visibilityLabel = (book: LorebookRead) => VISIBILITY_OPTIONS.find(option => option.value === book.visibility)?.short ?? 'Privado';
+const entryCount = (count: number) => `${count} ${count === 1 ? 'entrada' : 'entradas'}`;
 
-export default function Lorebooks() {
+export default function Lorebooks({ mine = false }: { mine?: boolean }) {
   const currentUserId = useAuthStore(state => state.user?.id);
-  // La pestaña vive en la URL (?tab=public): así se puede enlazar desde el catálogo
+  const { isMuted } = useMutedWords();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tabParam = searchParams.get('tab');
-  const tab: LorebookScope = isScope(tabParam) ? tabParam : 'mine';
-  const setTab = (value: LorebookScope) => setSearchParams(value === 'mine' ? {} : { tab: value }, { replace: true });
+  const [ownTab, setOwnTab] = useState<'mine' | 'linked'>('mine');
+  const tab = mine ? ownTab : 'public';
 
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
-  const { items: lorebooks, isLoading: isLoadingLorebooks, hasMore, isLoadingMore, loadMore } = useLorebooks({
+  const { items: matchingLorebooks, isLoading: isLoadingLorebooks, hasMore, isLoadingMore, loadMore } = useLorebooks({
     scope: tab, q: debouncedSearch,
   });
-  const isOwner = (lb: LorebookRead) => lb.user_id === currentUserId;
+  const lorebooks = mine ? matchingLorebooks : matchingLorebooks.filter(book => !isMuted(book.name, book.description));
+  const canManage = (lb: LorebookRead) => mine && lb.user_id === currentUserId;
   
-  const createLorebook = useCreateLorebook();
-  const updateLorebook = useUpdateLorebook();
   const deleteLorebook = useDeleteLorebook();
 
   const [selectedLorebook, setSelectedLorebook] = useState<LorebookRead | null>(null);
@@ -71,314 +66,319 @@ export default function Lorebooks() {
     setEditingLb(null);
   };
 
-  const handleSubmitLb = (data: LorebookCreate | LorebookUpdate) => {
-    if (editingLb) {
-      updateLorebook.mutate({ id: editingLb.id, data }, {
-        onSuccess: () => {
-          if (selectedLorebook?.id === editingLb.id) {
-            setSelectedLorebook({ ...selectedLorebook, ...data } as LorebookRead);
-          }
-          handleCloseLbModal();
-        }
-      });
-    } else {
-      createLorebook.mutate(data as LorebookCreate, { onSuccess: handleCloseLbModal });
-    }
-  };
-
-  // --- ENTRIES CRUD ---
-  const { data: entries, isLoading: isLoadingEntries } = useLorebookEntries(selectedLorebook?.id || '');
-  const createEntry = useCreateLorebookEntry();
-  const updateEntry = useUpdateLorebookEntry();
-  const deleteEntry = useDeleteLorebookEntry();
-
-  const [isEntryModalOpen, setIsEntryModalOpen] = useState(false);
-  const [editingEntry, setEditingEntry] = useState<LorebookEntryRead | null>(null);
-
-  const handleOpenEntryModal = (entry?: LorebookEntryRead) => {
-    setEditingEntry(entry || null);
-    setIsEntryModalOpen(true);
-  };
-
-  const handleCloseEntryModal = () => {
-    setIsEntryModalOpen(false);
-    setEditingEntry(null);
-  };
-
-  const handleSubmitEntry = (data: LorebookEntryCreate) => {
-    if (!selectedLorebook) return;
-    
-    if (editingEntry) {
-      updateEntry.mutate({ 
-        lorebookId: selectedLorebook.id, 
-        entryId: editingEntry.id, 
-        data 
-      }, { onSuccess: handleCloseEntryModal });
-    } else {
-      createEntry.mutate({ 
-        lorebookId: selectedLorebook.id, 
-        data 
-      }, { onSuccess: handleCloseEntryModal });
-    }
-  };
+  const { data: entries, isLoading: isLoadingEntries, isError: entriesError } = useLorebookEntries(selectedLorebook?.id || '');
+  const editor = (
+    <LorebookFormModal
+      isOpen={isLbModalOpen}
+      onClose={handleCloseLbModal}
+      onSaved={book => { setSelectedLorebook(book); handleCloseLbModal(); }}
+      lorebook={editingLb}
+    />
+  );
 
   if (selectedLorebook) {
     return (
-      <div className="animate-in fade-in duration-500">
-        <button 
+      <div className={`mx-auto w-full max-w-6xl space-y-6 ${mine ? '' : 'px-4 py-6 sm:px-8 sm:py-10'}`}>
+        <button
+          type="button"
           onClick={() => setSelectedLorebook(null)}
-          className="flex items-center gap-2 text-muted hover:text-foreground transition-colors mb-6 text-sm font-medium"
+          className="inline-flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-medium text-muted transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-primary"
         >
-          <ArrowLeft size={16} /> Volver a Lorebooks
+          <ArrowLeft size={16} aria-hidden="true" /> Volver a lorebooks
         </button>
-
-        <div className="flex justify-between items-end mb-8">
-          <div>
-            <h2 className="text-3xl font-display text-foreground flex items-center gap-3">
-              <Book className="text-primary" size={28} />
-              {selectedLorebook.name}
-            </h2>
-            <p className="text-muted mt-2 font-body text-sm max-w-2xl">{selectedLorebook.description || 'Sin descripción'}</p>
-            {!isOwner(selectedLorebook) && (
-              <p className="mt-3 inline-flex items-center rounded border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] text-primary">
-                Lorebook público de otro autor · solo lectura
-              </p>
-            )}
-          </div>
-          {isOwner(selectedLorebook) && <button
-            onClick={() => handleOpenEntryModal()}
-            className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary-hover border border-primary/30 hover:bg-primary hover:text-ink transition-colors rounded-md text-sm font-medium"
-          >
-            <Plus size={16} />
-            <span>Añadir Entrada</span>
-          </button>}
-        </div>
-
-        {isLoadingEntries ? (
-          <div className="flex space-x-2 justify-center items-center h-48">
-            <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:0ms]"></div>
-            <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:150ms]"></div>
-            <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:300ms]"></div>
-          </div>
-        ) : entries?.length === 0 ? (
-          <div className="bg-surface/50 p-10 rounded-card border border-white/5 text-center max-w-lg mx-auto mt-12">
-            <p className="text-muted mb-4 font-body">Este Lorebook está vacío.</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {entries?.map(entry => (
-              <div key={entry.id} className="group relative bg-surface rounded-xl border border-white/5 p-5 transition-all hover:border-primary/30">
-                <div className="flex justify-between items-start">
-                  <div className="flex gap-4 items-start">
-                    <AlignLeft className="text-muted/50 mt-1" size={20} />
-                    <div>
-                      <p className="text-sm font-body text-foreground/90 whitespace-pre-wrap">{entry.content}</p>
-                      <span className="inline-block mt-3 text-[10px] font-mono tracking-wider text-primary uppercase bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
-                        Prioridad: {entry.priority}
-                      </span>
-                    </div>
-                  </div>
-                  
-                  {/* Acciones de Hover (solo el dueño) */}
-                  {isOwner(selectedLorebook) && <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-                    <button 
-                      onClick={() => handleOpenEntryModal(entry)}
-                      className="p-1.5 text-muted hover:text-primary-hover transition-colors"
-                      title="Editar"
-                    >
-                      <Edit2 size={16} />
-                    </button>
-                    <button 
-                      onClick={() => { if(confirm('¿Eliminar entrada?')) deleteEntry.mutate({lorebookId: selectedLorebook.id, entryId: entry.id}); }}
-                      className="p-1.5 text-muted hover:text-danger transition-colors"
-                      title="Eliminar"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>}
-                </div>
+        <header className="relative isolate grid overflow-hidden rounded-2xl border border-white/10 bg-surface md:grid-cols-[18rem_minmax(0,1fr)]">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,color-mix(in_srgb,var(--color-primary)_9%,transparent),transparent_65%)]" />
+          <LorebookCover
+            image={lorebookImageUrl(selectedLorebook.image_url)}
+            alt={`Foto de ${selectedLorebook.name}`}
+            className="h-60 border-b border-white/10 md:h-auto md:min-h-80 md:border-r md:border-b-0"
+          />
+          <div className="flex min-w-0 flex-col items-start gap-5 p-5 sm:p-8">
+            <div>
+              <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+                <span className={visibilityBadgeClass}>{visibilityLabel(selectedLorebook)}</span>
+                <span className="text-muted">{entryCount(entries?.length ?? selectedLorebook.entries_count)}</span>
               </div>
-            ))}
+              <h2 className="font-display text-3xl leading-tight text-white [overflow-wrap:anywhere] sm:text-5xl">{selectedLorebook.name}</h2>
+              {selectedLorebook.description && (
+                <p className="mt-3 max-w-prose text-sm leading-relaxed whitespace-pre-wrap text-foreground [overflow-wrap:anywhere] sm:text-[1rem]">
+                  {selectedLorebook.description}
+                </p>
+              )}
+            </div>
+            {canManage(selectedLorebook) ? (
+              <button
+                type="button"
+                onClick={() => handleOpenLbModal(selectedLorebook)}
+                className="mt-auto inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+              >
+                <Edit2 size={15} aria-hidden="true" /> Editar lorebook
+              </button>
+            ) : selectedLorebook.user_id === currentUserId ? (
+              <Link to="/settings?tab=lorebooks" className="mt-auto rounded-lg border border-white/10 px-4 py-2 text-sm text-foreground hover:border-primary/60">Mis lorebooks</Link>
+            ) : <p className="mt-auto text-sm text-muted">Lorebook de otro autor · solo lectura</p>}
           </div>
-        )}
-
-        <LorebookEntryFormModal
-          isOpen={isEntryModalOpen}
-          onClose={handleCloseEntryModal}
-          onSubmit={handleSubmitEntry}
-          entry={editingEntry}
-          isPending={createEntry.isPending || updateEntry.isPending}
-        />
+        </header>
+        <section aria-labelledby="lorebook-entries-title" className="space-y-4">
+          <h3 id="lorebook-entries-title" className="font-display text-2xl text-white">Entradas</h3>
+          {entriesError ? (
+            <p role="alert" className="rounded-xl border border-white/10 bg-panel p-4 text-sm text-danger">No se pudieron cargar las entradas.</p>
+          ) : isLoadingEntries ? (
+            <p role="status" className="flex items-center gap-2 rounded-xl border border-white/10 bg-panel p-4 text-sm text-muted">
+              <Loader2 size={16} aria-hidden="true" className="animate-spin text-primary" /> Cargando entradas…
+            </p>
+          ) : entries?.length ? (
+            <LorebookEntryGroups entries={entries} />
+          ) : (
+            <p className="rounded-xl border border-dashed border-white/15 bg-panel p-6 text-center text-sm text-muted">Este lorebook aún no tiene entradas.</p>
+          )}
+        </section>
+        {editor}
       </div>
     );
   }
 
-  // LISTADO DE LOREBOOKS
+  const isSearch = Boolean(search.trim());
+  const singleResult = lorebooks.length === 1;
+
   return (
-    <div className="animate-in fade-in duration-700 p-6 md:p-10 pb-12">
-      {/* HEADER & TOOLBAR */}
-      <div className="mb-10">
-        <h2 className="text-4xl font-display text-foreground tracking-tight">Lorebooks</h2>
-        <p className="text-muted mt-2 font-body text-base max-w-2xl">
-          La enciclopedia de tu universo. Define las reglas, facciones y secretos que dan vida a tus historias.
-        </p>
-
-        <div className="mt-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full sm:w-auto">
-            <div className="relative w-full sm:w-64">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <svg className="h-4 w-4 text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-              </div>
-              <label htmlFor="lorebook-search" className="sr-only">Buscar lorebooks por nombre</label>
-              <input
-                id="lorebook-search"
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar tomo..."
-                className="w-full bg-panel border border-edge rounded-md py-2 pl-9 pr-4 text-sm text-foreground placeholder-muted focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/50 transition-colors"
-              />
+    <div className={`mx-auto w-full max-w-6xl space-y-7 ${mine ? '' : 'px-4 py-6 sm:px-8 sm:py-10'}`}>
+      <header className="relative isolate overflow-hidden rounded-2xl border border-white/10 bg-surface px-5 py-6 sm:px-8 sm:py-8">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,color-mix(in_srgb,var(--color-primary)_9%,transparent),transparent_62%)]" />
+        <div className="flex flex-wrap items-end justify-between gap-5">
+          <div className="max-w-xl">
+            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-primary/25 bg-primary/10 text-primary">
+              <BookOpen size={22} aria-hidden="true" />
             </div>
-            <div role="tablist" aria-label="Qué lorebooks mostrar" className="flex shrink-0 bg-panel/80 border border-edge rounded-md p-1 gap-1">
-              {TABS.map(t => (
-                <button
-                  key={t.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t.value}
-                  onClick={() => setTab(t.value)}
-                  className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
-                    tab === t.value ? 'bg-tile text-foreground' : 'text-muted hover:text-foreground'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <h2 className="font-display text-4xl leading-none tracking-tight text-white sm:text-5xl">{mine ? 'Mis lorebooks' : 'Lorebooks'}</h2>
+            <p className="mt-3 text-sm leading-relaxed text-muted sm:text-[1rem]">{mine ? 'Organiza las reglas, lugares y secretos de tus historias.' : 'Explora los lorebooks públicos de la comunidad.'}</p>
           </div>
-          
-          <button 
-            onClick={() => handleOpenLbModal()}
-            className="flex items-center gap-2 px-5 py-2.5 bg-primary/10 text-primary hover:bg-primary-hover hover:text-ink border border-primary/30 transition-all rounded-md text-sm font-medium shadow-[0_0_15px_rgba(227,255,80,0.15)] shrink-0"
-          >
-            <Plus size={16} />
-            <span>Crear Lorebook</span>
-          </button>
+          {mine ? (
+            <button type="button" onClick={() => handleOpenLbModal()} className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-ink transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary sm:w-auto">
+              <Plus size={17} aria-hidden="true" /> Crear Lorebook
+            </button>
+          ) : (
+            <Link to="/settings?tab=lorebooks" className="rounded-lg border border-white/10 px-4 py-3 text-sm font-medium text-foreground hover:border-primary/60">Mis lorebooks</Link>
+          )}
         </div>
-      </div>
+      </header>
 
-      {isLoadingLorebooks ? (
-        <div className="flex space-x-2 justify-center items-center h-48">
-          <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:0ms]"></div>
-          <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:150ms]"></div>
-          <div className="w-2 h-2 bg-primary rounded-full animate-pulse [animation-delay:300ms]"></div>
-        </div>
-      ) : lorebooks.length === 0 && (tab !== 'mine' || debouncedSearch.trim()) ? (
-        <p className="py-16 text-center font-body text-sm text-muted">
-          {debouncedSearch.trim() ? 'Ningún lorebook coincide con la búsqueda.' : TABS.find(t => t.value === tab)?.empty}
-        </p>
-      ) : lorebooks?.length === 0 ? (
-        <div className="bg-panel/30 border border-edge/50 rounded-xl p-12 text-center max-w-2xl mx-auto mt-12 flex flex-col items-center">
-          <div className="w-16 h-16 rounded-full bg-tile/50 flex items-center justify-center mb-6 border border-raised/50">
-            <Book className="text-muted" size={32} strokeWidth={1.5} />
+      <section aria-label="Catálogo de lorebooks" className="space-y-5">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          {mine && <div role="tablist" aria-label="Qué lorebooks mostrar" className="grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-panel p-1 sm:inline-grid">
+            {TABS.map(item => (
+              <button
+                key={item.value}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.value}
+                onClick={() => setOwnTab(item.value)}
+                className="min-h-9 rounded-lg px-3 text-sm font-medium text-muted transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-primary aria-selected:bg-primary/10 aria-selected:text-primary sm:px-4"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>}
+          <div className="relative w-full sm:ml-auto sm:max-w-72">
+            <Search size={17} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
+            <label htmlFor="lorebook-search" className="sr-only">Buscar lorebooks por nombre</label>
+            <input
+              id="lorebook-search"
+              type="search"
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              placeholder="Buscar por nombre"
+              className="w-full rounded-xl border border-white/10 bg-panel py-2.5 pr-3 pl-10 text-sm text-foreground placeholder:text-muted focus:border-primary/65 focus:outline-none"
+            />
           </div>
-          <h3 className="text-xl font-display text-foreground mb-2">Tu biblioteca está vacía</h3>
-          <p className="text-muted font-body text-sm max-w-md mb-8 leading-relaxed">
-            Los Lorebooks son enciclopedias dinámicas. Crea tu primer tomo para enseñar a la IA las reglas, lugares y secretos de tu mundo.
-          </p>
-          <button 
-            onClick={() => handleOpenLbModal()}
-            className="flex items-center gap-2 px-6 py-3 bg-tile text-foreground hover:bg-raised hover:text-white border border-raised transition-all rounded-md text-sm font-medium"
-          >
-            <Plus size={18} />
-            <span>Redactar el primer Tomo</span>
-          </button>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {lorebooks?.map(lb => (
-            <div 
-              key={lb.id} 
-              onClick={() => setSelectedLorebook(lb)}
-              className="group flex flex-col bg-panel/60 border border-edge rounded-xl p-5 cursor-pointer transition-all duration-300 hover:border-primary/50 hover:bg-panel hover:shadow-[0_4px_20px_-4px_rgba(227,255,80,0.1)] h-48"
-            >
-              {/* Header de tarjeta */}
-              <div className="flex items-start justify-between mb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 bg-tile/50 rounded-lg text-primary/70 group-hover:text-primary transition-colors border border-raised/30">
-                    <Book size={18} strokeWidth={2} />
-                  </div>
-                  <h3 className="font-display font-bold text-lg text-foreground truncate max-w-[160px] sm:max-w-[180px]">{lb.name}</h3>
-                </div>
-                
-                {/* Editar y borrar: solo el dueño */}
-                {isOwner(lb) && <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-                  <button 
-                    onClick={(e) => { e.stopPropagation(); handleOpenLbModal(lb); }}
-                    className="p-1.5 text-muted hover:text-foreground hover:bg-tile rounded transition-all"
-                    title="Editar"
-                  >
-                    <Edit2 size={14} />
-                  </button>
-                  <button 
-                    onClick={(e) => { 
-                      e.stopPropagation(); 
-                      if(confirm(`¿Eliminar ${lb.name} permanentemente?`)) deleteLorebook.mutate(lb.id); 
-                    }}
-                    className="p-1.5 text-muted hover:text-danger hover:bg-tile rounded transition-all"
-                    title="Eliminar"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>}
-              </div>
-              
-              {/* Cuerpo */}
-              <div className="flex-1">
-                <p className="font-body text-sm text-muted line-clamp-2 leading-relaxed">
-                  {lb.description || 'Sin descripción...'}
-                </p>
-              </div>
 
-              {/* Footer */}
-              <div className="mt-4 pt-4 border-t border-edge/60 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-tile text-muted border border-raised">
-                    {lb.entries_count} {lb.entries_count === 1 ? 'entrada' : 'entradas'}
-                  </span>
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium border ${
-                    lb.visibility === 'public'
-                      ? 'bg-primary/10 text-primary border-primary/30'
-                      : 'bg-tile text-muted border-raised'
-                  }`}>
-                    {VISIBILITY_OPTIONS.find(o => o.value === lb.visibility)?.short ?? 'Privado'}
-                  </span>
-                  {!isOwner(lb) && (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-tile text-muted border border-raised">
-                      Otro autor
-                    </span>
-                  )}
-                </div>
-                
-                <span className="text-xs font-medium text-primary/70 group-hover:text-primary transition-colors flex items-center gap-1">
-                  Abrir Tomo <span className="text-base leading-none">↗</span>
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      <LoadMoreButton hasMore={hasMore} isLoading={isLoadingMore} onClick={loadMore} className="mt-8" />
-
-      <LorebookFormModal 
-        isOpen={isLbModalOpen} 
-        onClose={handleCloseLbModal} 
-        onSubmit={handleSubmitLb}
-        lorebook={editingLb}
-        isPending={createLorebook.isPending || updateLorebook.isPending}
-      />
+        {isLoadingLorebooks ? (
+          <div role="status" className="flex items-center gap-2 rounded-xl border border-white/10 bg-panel px-4 py-6 text-sm text-muted">
+            <Loader2 size={16} aria-hidden="true" className="animate-spin text-primary" />
+            Cargando lorebooks…
+          </div>
+        ) : lorebooks.length === 0 ? (
+          <div className="flex flex-col items-center rounded-xl border border-dashed border-white/15 bg-panel px-5 py-12 text-center">
+            <BookOpen size={28} aria-hidden="true" className="mb-3 text-muted" />
+            <p className="font-display text-xl text-white">
+              {isSearch ? 'Sin coincidencias' : mine ? TABS.find(item => item.value === tab)?.empty : 'Todavía no hay lorebooks públicos.'}
+            </p>
+            {isSearch && (
+              <button type="button" onClick={() => setSearch('')} className="mt-3 text-sm text-primary underline underline-offset-4">
+                Limpiar búsqueda
+              </button>
+            )}
+          </div>
+        ) : (
+          <ul className={singleResult ? 'grid gap-4' : 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-4'}>
+            {lorebooks.map(book => (
+              <li key={book.id}>
+                <LorebookCard
+                  book={book}
+                  featured={singleResult}
+                  onOpen={() => setSelectedLorebook(book)}
+                  onEdit={canManage(book) ? () => handleOpenLbModal(book) : undefined}
+                  onDelete={canManage(book) ? () => {
+                    if (confirm(`¿Eliminar ${book.name} permanentemente?`)) deleteLorebook.mutate(book.id);
+                  } : undefined}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+        <LoadMoreButton hasMore={hasMore} isLoading={isLoadingMore} onClick={loadMore} />
+      </section>
+      {editor}
     </div>
   );
+}
+
+function LorebookCard({ book, featured, onOpen, onEdit, onDelete }: {
+  book: LorebookRead;
+  featured: boolean;
+  onOpen: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
+}) {
+  return (
+    <article className={`group relative isolate grid h-full overflow-hidden rounded-xl border border-white/10 bg-surface transition-colors hover:border-primary/40 focus-within:border-primary/70 ${featured ? 'sm:grid-cols-[14rem_minmax(0,1fr)]' : ''}`}>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Abrir ${book.name}`}
+        className="absolute inset-0 z-10 rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+      />
+      <LorebookCover
+        image={lorebookImageUrl(book.image_url)}
+        className={`border-b border-white/10 ${featured ? 'h-48 sm:h-auto sm:min-h-60 sm:border-r sm:border-b-0' : 'h-44'}`}
+      >
+        <span className={`absolute bottom-3 left-3 z-[2] ${visibilityBadgeClass}`}>{visibilityLabel(book)}</span>
+      </LorebookCover>
+      <div className={`flex min-w-0 flex-col gap-4 p-4 ${featured ? 'sm:p-6' : ''}`}>
+        <div className="flex items-start justify-between gap-3">
+          <h3 className={`min-w-0 break-words font-display leading-tight text-white ${featured ? 'text-2xl sm:text-3xl' : 'text-xl'}`}>{book.name}</h3>
+          {onEdit && onDelete && (
+            <div className="relative z-20 flex shrink-0 gap-1">
+              <button type="button" onClick={onEdit} aria-label={`Editar ${book.name}`} title="Editar" className="grid h-9 w-9 place-items-center rounded-lg text-muted transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-primary">
+                <Edit2 size={15} aria-hidden="true" />
+              </button>
+              <button type="button" onClick={onDelete} aria-label={`Eliminar ${book.name}`} title="Eliminar" className="grid h-9 w-9 place-items-center rounded-lg text-muted transition-colors hover:bg-danger/10 hover:text-danger focus-visible:outline-2 focus-visible:outline-primary">
+                <Trash2 size={15} aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
+        {book.description && <p className="line-clamp-3 break-words text-sm leading-relaxed text-muted">{book.description}</p>}
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-sm">
+          <span className="text-muted">{entryCount(book.entries_count)}</span>
+          <span aria-hidden="true" className="inline-flex items-center gap-1.5 font-medium text-primary">
+            Abrir tomo <ArrowUpRight size={15} />
+          </span>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function LorebookCover({ image, alt = '', className, children }: {
+  image?: string;
+  alt?: string;
+  className: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={`relative isolate grid place-items-center overflow-hidden bg-petrol ${className}`}>
+      {image ? (
+        <>
+          <img src={image} alt="" aria-hidden="true" loading="lazy" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-xl" />
+          <div aria-hidden="true" className="absolute inset-0 bg-ink/40" />
+          <img src={image} alt={alt} loading={alt ? 'eager' : 'lazy'} className="absolute inset-0 z-[1] h-full w-full object-contain p-3 transition-transform duration-300 motion-safe:group-hover:scale-105" />
+        </>
+      ) : (
+        <div aria-hidden="true" className="absolute inset-0 grid place-items-center bg-[radial-gradient(ellipse_at_center,#354012,transparent_75%)]">
+          <div className="grid h-16 w-16 place-items-center rounded-2xl border border-primary/25 bg-tile text-primary">
+            <BookOpen size={30} />
+          </div>
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+function LorebookEntryGroups({ entries }: { entries: LorebookEntryRead[] }) {
+  const ordered = entries
+    .map((entry, index) => ({ ...entry, displayTitle: entry.title || `Entrada ${index + 1}` }))
+    .sort((a, b) => b.priority - a.priority);
+  const groups = [
+    {
+      id: 'permanent',
+      title: 'Permanentes',
+      description: 'Disponibles en cada respuesta.',
+      Icon: Sparkles,
+      entries: ordered.filter(entry => entry.enabled && entry.activation_mode === 'always'),
+    },
+    {
+      id: 'keywords',
+      title: 'Por palabras clave',
+      description: 'Se activan cuando una palabra clave aparece en los mensajes recientes.',
+      Icon: KeyRound,
+      entries: ordered.filter(entry => entry.enabled && entry.activation_mode === 'keywords'),
+    },
+    {
+      id: 'disabled',
+      title: 'Deshabilitadas',
+      description: 'El personaje ignora estas entradas.',
+      Icon: PauseCircle,
+      entries: ordered.filter(entry => !entry.enabled),
+    },
+  ];
+
+  return groups.filter(group => group.entries.length > 0).map(({ id, title, description, Icon, entries }) => (
+    <section key={id} aria-labelledby={`entries-${id}`} className="overflow-hidden rounded-xl border border-white/10 bg-surface">
+      <header className="flex items-start gap-3 border-b border-white/10 bg-white/[0.02] px-4 py-4 sm:px-5">
+        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg border ${id === 'disabled' ? 'border-white/10 bg-white/5 text-muted' : 'border-primary/20 bg-primary/10 text-primary'}`}>
+          <Icon size={18} aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h4 id={`entries-${id}`} className="font-display text-lg text-white">{title}</h4>
+            <span className="text-xs text-muted">{entryCount(entries.length)}</span>
+          </div>
+          <p className="mt-1 text-sm text-muted">{description}</p>
+        </div>
+      </header>
+      <ul className="divide-y divide-white/10">
+        {entries.map(entry => {
+          const keywords = entry.keywords?.split(',').map(key => key.trim()).filter(Boolean) ?? [];
+          return (
+            <li key={entry.id}>
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 transition-colors hover:bg-white/5 focus-visible:-outline-offset-2 focus-visible:outline-primary group-open:bg-white/[0.02] sm:px-5 [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0 space-y-2">
+                    <span className="block font-semibold text-white [overflow-wrap:anywhere]">{entry.displayTitle}</span>
+                    {id === 'disabled' && (
+                      <span className="block text-xs text-muted">{entry.activation_mode === 'always' ? 'Permanente' : 'Por palabras clave'}</span>
+                    )}
+                    {entry.activation_mode === 'keywords' && (
+                      keywords.length ? (
+                        <span className="flex flex-wrap gap-1.5">
+                          {keywords.map((key, index) => (
+                            <span key={index} className="max-w-full rounded-md border border-primary/15 bg-primary/5 px-2 py-1 text-xs text-foreground [overflow-wrap:anywhere]">{key}</span>
+                          ))}
+                        </span>
+                      ) : <span className="block text-xs text-muted">Faltan palabras clave</span>
+                    )}
+                  </span>
+                  <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-muted transition-transform group-open:rotate-180" />
+                </summary>
+                <p className="border-t border-white/5 px-4 py-4 text-sm leading-relaxed whitespace-pre-wrap text-foreground [overflow-wrap:anywhere] sm:px-5">{entry.content}</p>
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ));
 }

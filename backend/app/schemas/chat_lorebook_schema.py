@@ -15,5 +15,9 @@ class ChatLorebookRead(BaseModel):
     class Config:
         from_attributes = True
 
+class ChatLorebookDetails(ChatLorebookRead):
+    lorebook_name: str | None = None
+
+
 class ChatLorebookUpdate(BaseModel):
     is_active: bool
