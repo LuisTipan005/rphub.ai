@@ -126,6 +126,9 @@ def update_chat(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, chat_i
         raise AppException(400, "OBJECTIVE_LOCKED", "El objetivo de una misión no se puede cambiar.")
     if "model" in update_data and update_data["model"] not in AVAILABLE_MODELS:
         raise AppException(400, "INVALID_MODEL", f"Modelo no soportado: '{update_data['model']}'. Usa GET /api/models para ver los disponibles.")
+    if "persona_id" in update_data:
+        # Debe ser una persona del propio usuario: si no, el chat quedaría sin poder generarse
+        persona_service.get_persona(session, user_id, update_data["persona_id"])
     for key, value in update_data.items():
         setattr(chat, key, value)
     chat_repository.update_chat(session, chat)

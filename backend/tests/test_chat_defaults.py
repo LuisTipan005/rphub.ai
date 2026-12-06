@@ -52,3 +52,37 @@ def test_posts_y_comentarios_siguen_el_idioma_de_la_conversacion():
     character = Character(user_id="00000000-0000-0000-0000-000000000001", name="Farera", personality="Valiente.")
     assert "language of the recent conversation" in _build_post_system_prompt(character)
     assert "same language as the comment" in _build_comment_system_prompt(character, "Hola", "Hola", "Ana")
+
+
+# --- Cambiar de persona a mitad del chat -----------------------------------------------------
+
+def _persona(user, name):
+    return user.client.post("/api/personas/", json={"name": name, "description": f"Descripción de {name}."}).json()["id"]
+
+
+def test_cambiar_de_persona_se_nota_en_el_siguiente_mensaje(alice, make_chat, fake_llm):
+    chat_id = make_chat(alice)
+    ana, beto = _persona(alice, "Ana"), _persona(alice, "Beto")
+    assert alice.client.patch(f"/api/chats/{chat_id}", json={"persona_id": ana}).status_code == 200
+    alice.client.post(f"/api/chats/{chat_id}/messages", json={"content": "hola"})
+    assert alice.client.patch(f"/api/chats/{chat_id}", json={"persona_id": beto}).status_code == 200
+    alice.client.post(f"/api/chats/{chat_id}/messages", json={"content": "sigo"})
+
+    assert "Descripción de Ana" in fake_llm.system_prompts[0] and "Descripción de Beto" not in fake_llm.system_prompts[0]
+    assert "Descripción de Beto" in fake_llm.system_prompts[1] and "Descripción de Ana" not in fake_llm.system_prompts[1]
+
+
+@pytest.mark.parametrize("bad", ["ajena", "inexistente", None])
+def test_no_se_puede_poner_una_persona_ajena_inexistente_o_vacia(alice, bob, make_chat, bad):
+    import uuid
+    chat_id = make_chat(alice)
+    own = _persona(alice, "Ana")
+    alice.client.patch(f"/api/chats/{chat_id}", json={"persona_id": own})
+    value = {"ajena": lambda: _persona(bob, "Ajena"), "inexistente": lambda: str(uuid.uuid4()), None: lambda: None}[bad]()
+
+    resp = alice.client.patch(f"/api/chats/{chat_id}", json={"persona_id": value})
+
+    assert resp.status_code == 404
+    # El chat sigue con su persona y se puede seguir usando
+    assert alice.client.get(f"/api/chats/{chat_id}").json()["persona_id"] == own
+    assert alice.client.post(f"/api/chats/{chat_id}/messages", json={"content": "hola"}).status_code == 200
