@@ -27,6 +27,10 @@ def get_user_settings(session: Session, user_id: uuid.UUID) -> UserSettings:
         session.refresh(settings)
     return settings
 
+def is_explicit_content_allowed(session: Session, user_id: uuid.UUID) -> bool:
+    """¿Activó el usuario «contenido explícito»? Sin ajustes guardados, no (no crea la fila)."""
+    return bool(session.exec(select(UserSettings.nsfw_enabled).where(UserSettings.user_id == user_id)).first())
+
 def update_user_settings(session: Session, user_id: uuid.UUID, settings_in: UserSettingsUpdate) -> UserSettings:
     settings = get_user_settings(session, user_id)
     update_data = settings_in.model_dump(exclude_unset=True)

@@ -249,7 +249,7 @@ function PreferencesForm({ initial, onlyNotifications }: { initial: UserSettings
           </select></label>
           <label className="flex items-start gap-3 rounded-lg border border-white/10 p-3 text-sm">
             <input type="checkbox" checked={explicit} onChange={event => setExplicit(event.target.checked)} className="mt-0.5 accent-primary" />
-            <span>Preferencia de contenido explícito <span className="mt-1 block text-xs text-muted">Esta preferencia todavía no aplica un filtro a las respuestas de la IA.</span></span>
+            <span>Preferencia de contenido explícito <span className="mt-1 block text-xs text-muted">Desactivada, la IA evita el contenido sexual explícito y la violencia gráfica. Activada, RPHub.ai no añade ninguna restricción (el modelo puede aplicar las suyas).</span></span>
           </label>
         </>
       )}

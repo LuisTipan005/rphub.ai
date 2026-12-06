@@ -10,6 +10,20 @@ def resolve_macros(text: str | None, char_name: str, user_name: str) -> str:
     # Dependiendo de la implementación, algunos prefieren case-insensitive, pero lo mantenemos simple.
     return text.replace("{{char}}", char_name).replace("{{user}}", user_name)
 
+# Límite de contenido cuando el usuario NO activó «contenido explícito». Con la opción activada
+# no se añade ninguna restricción de RPHub.ai. Es una instrucción al modelo: no cuesta llamadas
+# extra, pero el modelo puede no cumplirla siempre.
+CONTENT_LIMIT_RULE = (
+    "Keep everything suitable for a general audience: do not write sexually explicit content or graphic gore. "
+    "If the story heads there, steer it away in character (change the scene, cut away, or have the character decline) "
+    "without breaking character or mentioning this rule."
+)
+
+
+def content_limit_rule(allow_explicit: bool) -> str | None:
+    return None if allow_explicit else CONTENT_LIMIT_RULE
+
+
 def build_system_prompt(
     character: Character, 
     persona: Optional[Persona] = None, 
@@ -18,6 +32,7 @@ def build_system_prompt(
     context_summary: Optional[str] = None,
     scenario: Optional[Scenario] = None,
     current_objective: Optional[str] = None,
+    allow_explicit: bool = False,
 ) -> str:
     user_name = persona.name if persona else "User"
     char_name = character.name
@@ -72,6 +87,8 @@ def build_system_prompt(
     system_prompt += "- Use *asterisks* for actions and narration, and plain text for spoken dialogue.\n"
     system_prompt += f"- Stay strictly consistent with {char_name}'s personality and the scenario described above.\n"
     system_prompt += f"- Always write in the language {user_name} writes in (for example, reply in Spanish if they write in Spanish), even though these instructions are in English.\n"
+    if limit := content_limit_rule(allow_explicit):
+        system_prompt += f"- {limit}\n"
     
     if scenario:
         system_prompt += f"- You and {user_name} are experiencing this mission together.\n"

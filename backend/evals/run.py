@@ -64,7 +64,7 @@ def build_case(char: EvalCharacter, variant: Variant) -> tuple[str, str]:
         name, objective, opening = char.mission
         scenario = Scenario(user_id=OWNER, name=name, opening_scenario=opening, objective=objective)
         first_message = opening
-    prompt = build_system_prompt(character, persona, scenario=scenario, current_objective=objective)
+    prompt = build_system_prompt(character, persona, scenario=scenario, current_objective=objective, allow_explicit=True)
     if not variant.language_rule:
         prompt = LANGUAGE_RULE.sub("", prompt)
     return prompt, resolve_macros(first_message, char.name, PERSONA_NAME)

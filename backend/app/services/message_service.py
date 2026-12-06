@@ -21,7 +21,7 @@ from app.schemas.message_schema import MessageCreate, MessageUpdate
 from app.repositories import message_repository, message_variant_repository, user_repository, chat_repository, chroma_repository
 from app.services.chat_service import ensure_writable, get_chat
 from app.core.exceptions import AppException
-from app.services import character_service, persona_service
+from app.services import character_service, persona_service, user_service
 from app.services.account_access import author_is_visible, ensure_generation_allowed
 from app.services.llm_client import generate_character_response, generate_character_response_stream
 from app.services.lorebook_activation import Candidate, MAX_SCAN_DEPTH, select_entries
@@ -280,6 +280,7 @@ def _build_rag_system_prompt(session: Session, user_id: uuid.UUID, chat, lore_me
         context_summary=chat.context_summary,
         scenario=chat.scenario,
         current_objective=chat.current_objective,
+        allow_explicit=user_service.is_explicit_content_allowed(session, user_id),
     )
     logger.debug(
         "[TIMING] embedding=%.3fs lorebooks=%.3fs memories=%.3fs total_rag=%.3fs",

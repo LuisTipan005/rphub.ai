@@ -6,9 +6,16 @@ from app.models.persona import Persona
 from app.models.post import Post, PostTypeEnum
 from app.models.post_comment import PostComment
 from app.services.llm_client import generate_character_response
-from app.services.prompt_builder import resolve_macros
+from app.services import user_service
+from app.services.prompt_builder import content_limit_rule, resolve_macros
 from app.repositories import chat_repository, chroma_repository, message_repository
 from app.core.exceptions import NoConversationHistoryException
+
+
+def _content_section(session: Session, user_id: uuid_lib.UUID) -> str:
+    """Límite de contenido según la preferencia del usuario; vacío si activó el contenido explícito."""
+    limit = content_limit_rule(user_service.is_explicit_content_allowed(session, user_id))
+    return f"\n## Content\n{limit}\n" if limit else ""
 
 
 def _build_post_system_prompt(character: Character) -> str:
@@ -74,6 +81,7 @@ def generate_status_post(
     context_summary = "\n".join(f"{m['role']}: {m['content']}" for m in recent)
 
     system_prompt = _build_post_system_prompt(character)
+    system_prompt += _content_section(session, user_id)
     system_prompt += (
         f"\n## Recent conversation context (For background knowledge ONLY, DO NOT mimic this roleplay format)\n"
         f"{context_summary}\n\n"
@@ -134,6 +142,7 @@ def create_comment_and_bot_reply(
         user_comment=comment_content,
         user_name=persona.name,
     )
+    system_prompt += _content_section(session, user_id)
     system_prompt += (
         f"\n## Recent conversation context (For background knowledge ONLY, DO NOT mimic this roleplay format)\n"
         f"{context_summary}\n\n"
