@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import List, Optional, TYPE_CHECKING
 import uuid
 
+from sqlalchemy import BigInteger
 from sqlmodel import SQLModel, Field, Relationship
 from app.models.types import UTCDateTime, utc_now
 
@@ -29,7 +30,7 @@ class User(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
     updated_at: datetime = Field(default_factory=utc_now, sa_type=UTCDateTime)
 
-    total_tokens_used: int = Field(default=0)
+    total_tokens_used: int = Field(default=0, sa_type=BigInteger)
 
     # Relaciones
     settings: Optional["UserSettings"] = Relationship(back_populates="user")

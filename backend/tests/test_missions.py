@@ -206,6 +206,76 @@ def test_mission_objective_cannot_be_edited(alice, setup):
 
 # --- Terminar la misión --------------------------------------------------------------------
 
+def test_completing_objective_keeps_run_open(alice, bob, setup):
+    chat_id = _start(alice, setup)["chat"]["id"]
+    path = f"/api/missions/runs/{chat_id}/objective/complete"
+    assert bob.client.post(path).status_code == 404
+
+    for _ in range(2):
+        response = alice.client.post(path)
+        assert response.status_code == 200
+        assert response.json()["objective_completed"] is True
+        assert response.json()["mission_status"] == "in_progress"
+        assert response.json()["mission_completed_at"] is None
+
+    assert _start(alice, setup)["chat"]["objective_completed"] is True
+    runs = alice.client.get("/api/missions/runs", params={"status": "in_progress"}).json()
+    assert [(run["chat_id"], run["objective_completed"]) for run in runs] == [(chat_id, True)]
+
+    closed = alice.client.post(f"/api/missions/runs/{chat_id}/complete")
+    assert closed.json()["objective_completed"] is True
+    assert closed.json()["mission_status"] == "completed"
+
+
+def test_clearing_objective_updates_run_list(alice, bob, setup):
+    chat_id = _start(alice, setup)["chat"]["id"]
+    path = f"/api/missions/runs/{chat_id}/objective/complete"
+    assert alice.client.post(path).status_code == 200
+    assert bob.client.delete(path).status_code == 404
+
+    for _ in range(2):
+        response = alice.client.delete(path)
+        assert response.status_code == 200
+        assert response.json()["objective_completed"] is False
+        assert response.json()["mission_status"] == "in_progress"
+
+    runs = alice.client.get("/api/missions/runs", params={"status": "in_progress"}).json()
+    assert [(run["chat_id"], run["objective_completed"]) for run in runs] == [(chat_id, False)]
+    assert alice.client.post(path).status_code == 200
+    assert alice.client.post(f"/api/missions/runs/{chat_id}/complete").status_code == 200
+    response = alice.client.delete(path)
+    assert response.status_code == 409
+    assert error_code(response) == "MISSION_COMPLETED"
+
+
+def test_runs_filter_objective_before_pagination(alice, setup):
+    completed_objective_id = _start(alice, setup)["chat"]["id"]
+    url = f"/api/missions/runs/{completed_objective_id}"
+    assert alice.client.post(f"{url}/objective/complete").status_code == 200
+    assert alice.client.post(f"{url}/complete").status_code == 200
+    pending_id = _start(alice, setup)["chat"]["id"]
+
+    def filtered(status, objective_completed):
+        response = alice.client.get("/api/missions/runs", params={
+            "status": status, "objective_completed": objective_completed, "limit": 1,
+        })
+        assert response.status_code == 200
+        return [run["chat_id"] for run in response.json()]
+
+    assert filtered("in_progress", "false") == [pending_id]
+    assert filtered("in_progress", "true") == []
+    assert filtered("completed", "true") == [completed_objective_id]
+    assert filtered("completed", "false") == []
+
+
+def test_closed_run_cannot_newly_complete_objective(alice, setup):
+    chat_id = _start(alice, setup)["chat"]["id"]
+    assert alice.client.post(f"/api/missions/runs/{chat_id}/complete").status_code == 200
+    response = alice.client.post(f"/api/missions/runs/{chat_id}/objective/complete")
+    assert response.status_code == 409
+    assert error_code(response) == "MISSION_COMPLETED"
+
+
 def test_completing_a_run_makes_it_read_only(alice, setup):
     chat_id = _start(alice, setup)["chat"]["id"]
     sent = sse_events(alice.client.post(f"/api/chats/{chat_id}/messages", json={"content": "Enciendo el faro"}))
@@ -307,3 +377,81 @@ def test_deleting_a_mission_deletes_its_runs_and_links_but_not_the_lorebooks(ali
 def test_only_the_author_can_see_the_deletion_impact(alice, bob, setup):
     public_mission = _new_scenario(alice, visibility="public")
     assert bob.client.get(f"/api/scenarios/{public_mission}/deletion-impact").status_code == 403
+
+
+# --- Pantalla de la partida: abrir una partida guardada -------------------------------------------
+
+def test_a_run_can_be_opened_by_id_with_its_mission_and_character(alice, setup):
+    chat_id = _start(alice, setup)["chat"]["id"]
+
+    resp = alice.client.get(f"/api/missions/runs/{chat_id}")
+
+    assert resp.status_code == 200
+    run = resp.json()
+    assert (run["chat_id"], run["scenario_name"], run["character_name"], run["status"]) == (chat_id, "El faro", "Farera", "in_progress")
+    assert run["objective"] == OBJECTIVE and run["completed_at"] is None
+
+
+def test_a_completed_run_can_still_be_opened(alice, setup):
+    chat_id = _start(alice, setup)["chat"]["id"]
+    alice.client.post(f"/api/missions/runs/{chat_id}/complete")
+
+    run = alice.client.get(f"/api/missions/runs/{chat_id}").json()
+
+    assert run["status"] == "completed" and run["completed_at"]
+    assert alice.client.get(f"/api/chats/{chat_id}/messages").status_code == 200
+
+
+def test_a_saved_run_stays_openable_when_the_author_makes_the_mission_private(alice, bob, setup):
+    public_mission = _new_scenario(alice, visibility="public", name="Faro público")
+    resp = bob.client.post("/api/missions/runs", json={
+        "scenario_id": public_mission, "character_id": setup.character_id, "persona_id": _new_persona(bob, "Roberto"),
+    })
+    chat_id = resp.json()["chat"]["id"]
+
+    assert alice.client.patch(f"/api/scenarios/{public_mission}", json={"visibility": "private"}).status_code == 200
+
+    run = bob.client.get(f"/api/missions/runs/{chat_id}")
+    assert run.status_code == 200 and run.json()["scenario_name"] == "Faro público"
+    assert bob.client.get(f"/api/chats/{chat_id}/messages").status_code == 200
+
+
+def test_cannot_open_someone_elses_run_or_a_normal_chat_as_a_run(alice, bob, setup):
+    chat_id = _start(alice, setup)["chat"]["id"]
+    normal = alice.client.post("/api/chats/", json={"character_id": setup.character_id, "persona_id": setup.persona_id}).json()
+
+    assert bob.client.get(f"/api/missions/runs/{chat_id}").status_code == 404
+    other = alice.client.get(f"/api/missions/runs/{normal['id']}")
+    assert other.status_code == 404 and error_code(other) == "RUN_NOT_FOUND"
+
+
+def test_the_persona_of_a_run_cannot_be_changed(alice, setup):
+    chat_id = _start(alice, setup)["chat"]["id"]
+    other_persona = _new_persona(alice, "Otra persona")
+
+    resp = alice.client.patch(f"/api/chats/{chat_id}", json={"persona_id": other_persona})
+
+    assert resp.status_code == 400 and error_code(resp) == "PERSONA_LOCKED"
+    assert alice.client.get(f"/api/chats/{chat_id}").json()["persona_id"] == setup.persona_id
+
+
+def test_run_advertises_only_available_actions(alice, bob, setup):
+    chat_id = _start(alice, setup)["chat"]["id"]
+    url = f"/api/missions/runs/{chat_id}"
+    assert bob.client.get(url).status_code == 404
+
+    actions = alice.client.get(url).json()["actions"]
+    assert actions == {
+        "finish": {"href": f"{url}/complete", "method": "POST"},
+        "mark_objective": {"href": f"{url}/objective/complete", "method": "POST"},
+    }
+    assert alice.client.post(actions["mark_objective"]["href"]).is_success
+
+    actions = alice.client.get(url).json()["actions"]
+    assert "mark_objective" not in actions
+    assert actions["unmark_objective"] == {"href": f"{url}/objective/complete", "method": "DELETE"}
+    assert alice.client.delete(actions["unmark_objective"]["href"]).is_success
+    assert "mark_objective" in alice.client.get(url).json()["actions"]
+
+    assert alice.client.post(actions["finish"]["href"]).is_success
+    assert alice.client.get(url).json()["actions"] == {}

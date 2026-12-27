@@ -31,7 +31,10 @@ test('abre el chat al final y conserva la posición al cargar automáticamente e
     }
     const url = new URL(route.request().url());
     let json: unknown = [];
-    if (url.pathname === '/api/auth/refresh') json = { access_token: 'preview' };
+    if (url.pathname === '/api/auth/refresh') {
+      const claims = Buffer.from(JSON.stringify({ sub: 'viewer' })).toString('base64url');
+      json = { access_token: ['fixture', claims, 'fixture'].join('.') };
+    }
     if (url.pathname === '/api/users/me') json = { id: 'viewer', username: 'Lectura' };
     if (url.pathname === `/api/chats/${chatId}`) json = { id: chatId, model: 'deepseek/deepseek-chat', temperature: 1 };
     const variant = /\/messages\/message-63\/variant\/(variant-63(?:-alt)?)\/activate$/.exec(url.pathname);
@@ -176,6 +179,20 @@ test('abre el chat al final y conserva la posición al cargar automáticamente e
   expect(Math.abs((await anchor.boundingBox())!.y - top)).toBeLessThanOrEqual(1);
 
   await history.evaluate(node => { node.scrollTop = node.scrollHeight; });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  try {
+    const mobileDraft = 'Escribo en un chat con todo el historial cargado.';
+    await draft.tap();
+    await draft.pressSequentially(mobileDraft);
+    await expect(draft).toHaveValue(mobileDraft);
+    await expect(composer.getByRole('button', { name: 'Enviar' })).toBeEnabled();
+    await expect(history.getByText(/^Mensaje de prueba /)).toHaveCount(65);
+    await draft.clear();
+  } finally {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await cdp.detach();
+  }
   const assistant = history.getByRole('article').filter({ hasText: 'Mensaje de prueba 63' });
   const variants = assistant.getByRole('group', { name: 'Variantes de respuesta' });
   const previous = variants.getByRole('button', { name: 'Respuesta anterior' });
@@ -200,4 +217,34 @@ test('abre el chat al final y conserva la posición al cargar automáticamente e
   await previous.tap();
   await expect(variants.getByRole('status')).toHaveText('Respuesta 1 de 2');
   await expect(assistant.getByText('Mensaje de prueba 63', { exact: true })).toBeVisible();
+
+  // Open a chat whose last reply is still being generated in the background.
+  const pending = {
+    ...messages[64], id: 'message-65', position: 65, role: 'assistant',
+    variants: [{ id: 'variant-65', is_active: true, status: 'pending', content: '' }],
+  };
+  messages.push(pending);
+  await page.reload();
+  await expect(page.getByText('Generando respuesta…', { exact: true })).toBeVisible();
+  await history.evaluate(node => { node.scrollTop = 0; });
+  await expect(history.getByText('Mensaje de prueba 0', { exact: true })).toBeAttached();
+
+  const reading = history.getByText('Mensaje de prueba 16', { exact: true });
+  await expect(reading).toBeInViewport();
+  const readingTop = (await reading.boundingBox())!.y;
+  await expect(goToLatest).toHaveAccessibleName('Volver al último mensaje');
+
+  pending.variants[0].content = 'La nueva respuesta llegó mientras leías.';
+  pending.variants[0].status = 'completed';
+  await expect(goToLatest).toHaveAccessibleName(/hay una respuesta nueva/i);
+  await expect(goToLatest.getByText('Respuesta nueva', { exact: true })).toBeVisible();
+  await expect(reading).toBeInViewport();
+  expect(Math.abs((await reading.boundingBox())!.y - readingTop)).toBeLessThanOrEqual(1);
+  await expect(history.getByText('Mensaje de prueba 0', { exact: true })).toBeAttached();
+
+  await goToLatest.tap();
+  await expect(history.getByText('La nueva respuesta llegó mientras leías.')).toBeInViewport();
+  await expect(goToLatest).toBeHidden();
+  await history.evaluate(node => { node.scrollTop -= 200; });
+  await expect(goToLatest).toHaveAccessibleName('Volver al último mensaje');
 });

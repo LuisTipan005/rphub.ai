@@ -1,6 +1,16 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+from sqlalchemy import update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import Session, select
+from app.models.llm_usage import LLMUsage, UsageKind
 from app.models.user import User
 import uuid
+
+if TYPE_CHECKING:
+    from app.services.llm_client import TokenUsage
 
 def create_user(session: Session, user: User) -> User:
     session.add(user)
@@ -19,12 +29,30 @@ def get_user_by_username(session: Session, username: str) -> User | None:
     statement = select(User).where(User.username == username)
     return session.exec(statement).first()
 
-def add_tokens_used(session: Session, user_id: uuid.UUID, tokens: int) -> None:
-    user = session.get(User, user_id)
-    if user:
-        user.total_tokens_used += tokens
-        session.add(user)
-        session.commit()
+def record_llm_usage(session: Session, user_id: uuid.UUID, kind: UsageKind, usage: TokenUsage | None) -> None:
+    if usage is None:
+        return
+    insert = pg_insert if session.get_bind().dialect.name == "postgresql" else sqlite_insert
+    statement = insert(LLMUsage).values(
+        user_id=user_id, kind=kind, calls=1, input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens, total_tokens=usage.total_tokens,
+    )
+    session.execute(statement.on_conflict_do_update(
+        index_elements=[LLMUsage.user_id, LLMUsage.kind],
+        set_={
+            "calls": LLMUsage.calls + 1,
+            "input_tokens": LLMUsage.input_tokens + statement.excluded.input_tokens,
+            "output_tokens": LLMUsage.output_tokens + statement.excluded.output_tokens,
+            "total_tokens": LLMUsage.total_tokens + statement.excluded.total_tokens,
+        },
+    ))
+    session.execute(update(User).where(User.id == user_id).values(
+        total_tokens_used=User.total_tokens_used + usage.total_tokens,
+    ))
+
+
+def list_llm_usage(session: Session, user_id: uuid.UUID) -> list[LLMUsage]:
+    return list(session.exec(select(LLMUsage).where(LLMUsage.user_id == user_id).order_by(LLMUsage.kind)).all())
 
 def update_user(session: Session, user: User) -> User:
     session.add(user)

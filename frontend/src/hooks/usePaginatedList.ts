@@ -11,6 +11,7 @@ interface Options<T> {
   enabled?: boolean;
   staleTime?: number;
   pageSize?: number;
+  followLinks?: boolean;
   /** Identificador de cada elemento, para descartar duplicados. Por defecto, `id`. */
   getKey?: (item: T) => string;
 }
@@ -22,6 +23,22 @@ export interface PaginatedList<T> {
   hasMore: boolean;
   isLoadingMore: boolean;
   loadMore: () => void;
+}
+
+function nextLink(header: unknown, collection: URL): string | undefined {
+  if (typeof header !== "string") return undefined;
+  // Commas inside URI references or quoted parameters do not delimit links.
+  for (const link of header.matchAll(/<([^>]*)>((?:[^,<"]|"[^"]*")*)/g)) {
+    const relation = /;\s*rel\s*=\s*(?:"([^"]*)"|([^;\s]+))/i.exec(link[2]);
+    if (!(relation?.[1] ?? relation?.[2])?.split(/\s+/).includes("next")) continue;
+    try {
+      const target = new URL(link[1], collection);
+      if (target.origin === collection.origin && target.pathname === collection.pathname &&
+          !target.username && !target.password) return target.href;
+    } catch {
+      return undefined;
+    }
+  }
 }
 
 /**
@@ -36,18 +53,24 @@ export function usePaginatedList<T>(
   queryKey: QueryKey,
   url: string,
   params: Params = {},
-  { enabled, staleTime, pageSize = PAGE_SIZE, getKey = (item) => (item as { id: string }).id }: Options<T> = {},
+  { enabled, staleTime, pageSize = PAGE_SIZE, followLinks = false, getKey = (item) => (item as { id: string }).id }: Options<T> = {},
 ): PaginatedList<T> {
   const query = useInfiniteQuery({
     queryKey: [...queryKey, params, pageSize],
     queryFn: async ({ pageParam }) => {
-      const { data } = await client.get<T[]>(url, {
-        params: { ...params, limit: pageSize, offset: pageParam },
-      });
-      return data;
+      const response = typeof pageParam === "string"
+        ? await client.get<T[]>(pageParam)
+        : await client.get<T[]>(url, { params: { ...params, limit: pageSize, offset: pageParam } });
+      const next = followLinks
+        ? nextLink(response.headers?.link, new URL(client.getUri({ url: typeof pageParam === "string" ? pageParam : url }), window.location.href))
+        : undefined;
+      return { items: response.data, next };
     },
-    initialPageParam: 0,
-    getNextPageParam: (lastPage, pages) => (lastPage.length < pageSize ? undefined : pages.length * pageSize),
+    initialPageParam: 0 as number | string,
+    getNextPageParam: (lastPage, pages) => {
+      if (followLinks) return lastPage.next;
+      return lastPage.items.length < pageSize ? undefined : pages.length * pageSize;
+    },
     enabled,
     staleTime,
   });
@@ -56,7 +79,7 @@ export function usePaginatedList<T>(
   // una página puede repetirse al principio de la otra: se descartan los duplicados.
   const items = useMemo(() => {
     const seen = new Set<string>();
-    return (query.data?.pages.flat() ?? []).filter((item) => {
+    return (query.data?.pages.flatMap(page => page.items) ?? []).filter((item) => {
       const key = getKey(item);
       if (seen.has(key)) return false;
       seen.add(key);

@@ -37,6 +37,10 @@ def test_blocks_are_mutual_and_reversible(alice, bob, make_user, session):
     session.add(reply)
     session.commit()
 
+    alice_persona = create(alice.client, "personas", name="Alice persona")
+    chat = create(alice.client, "chats", character_id=bob_character, persona_id=alice_persona)
+    assert alice.client.get("/api/chats/").json()[0]["character_name"] == "Bob"
+
     assert alice.client.post(f"{ROOT}/blocks", json={"username": "alice"}).status_code == 400
     assert alice.client.post(f"{ROOT}/blocks", json={"username": "bob"}).status_code == 201
     assert alice.client.post(f"{ROOT}/blocks", json={"username": "bob"}).status_code == 201
@@ -45,6 +49,9 @@ def test_blocks_are_mutual_and_reversible(alice, bob, make_user, session):
     ids = [item["id"] for item in alice.client.get("/api/characters/?public_only=true").json()]
     assert bob_character not in ids and alice_character in ids and carol_character in ids
     assert bob.client.get(f"/api/characters/{alice_character}").status_code == 404
+    recent = alice.client.get("/api/chats/").json()
+    assert len(recent) == 1 and recent[0]["id"] == chat
+    assert recent[0]["character_name"] is None and recent[0]["character_avatar_url"] is None
     assert alice.client.get(f"/api/characters/{bob_character}/posts").status_code == 404
     assert alice.client.post(f"/api/posts/{bob_post.id}/likes").status_code == 404
     assert alice.client.get(f"/api/posts/{carol_post.id}/comments").json() == []
@@ -57,11 +64,20 @@ def test_blocks_are_mutual_and_reversible(alice, bob, make_user, session):
     assert alice.client.delete(f"{ROOT}/blocks/{bob.id}").status_code == 204
     assert bob.client.get(f"/api/characters/{alice_character}").status_code == 200
     assert alice.client.get(f"/api/scenarios/{mission}").status_code == 200
+    assert alice.client.get("/api/chats/").json()[0]["character_name"] == "Bob"
 
 
 def test_parental_restrictions_apply_on_other_sessions(alice, bob, login_again, make_chat, session):
     own = create(alice.client, "characters", name="Mine", visibility="public")
     foreign = create(bob.client, "characters", name="Other", visibility="public")
+    own_actions = alice.client.get(f"/api/characters/{own}").json()["actions"]
+    assert own_actions == {
+        "edit": {"href": f"/api/characters/{own}", "method": "PATCH"},
+        "delete": {"href": f"/api/characters/{own}", "method": "DELETE"},
+        "start_chat": {"href": "/api/chats/", "method": "POST"},
+    }
+    foreign_actions = alice.client.get(f"/api/characters/{foreign}").json()["actions"]
+    assert foreign_actions == {"start_chat": own_actions["start_chat"]}
     persona = create(alice.client, "personas", name="Viajero")
     chat = make_chat(alice)
     with login_again(alice) as other_device:
@@ -71,7 +87,9 @@ def test_parental_restrictions_apply_on_other_sessions(alice, bob, login_again, 
         }
         stored = session.get(ParentalControl, alice.id)
         assert stored.pin_hash != "183507"
-        assert [item["id"] for item in other_device.get("/api/characters/?public_only=true").json()] == [own]
+        characters = other_device.get("/api/characters/?public_only=true").json()
+        assert [item["id"] for item in characters] == [own]
+        assert set(characters[0]["actions"]) == {"edit", "delete"}
         assert other_device.get(f"/api/characters/{foreign}").status_code == 404
         assert other_device.post("/api/chats/", json={"character_id": own, "persona_id": persona}).status_code == 403
         assert other_device.post(f"/api/chats/{chat}/messages", json={"content": "Hola"}).status_code == 403

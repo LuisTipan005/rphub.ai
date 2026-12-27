@@ -1,12 +1,12 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState, useRef, useEffect, useLayoutEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link, Navigate } from 'react-router-dom';
 import {
   useChatMessages, useChat, useUpdateChat, useDeleteMessage,
-  useActivateVariant, useUpdateMessage, useChats, useArchiveChat, usePinMessage,
+  useActivateVariant, useUpdateMessage, useChats, useChatAction, usePinMessage, useCreateChat,
 } from '../hooks/useChats';
 import { useCharacter } from '../hooks/useCharacters';
-import { useScenario } from '../hooks/useScenarios';
-import { useCompleteMission } from '../hooks/useMissions';
+import { useMissionAction, useMissionRun } from '../hooks/useMissions';
 import { usePersonas, useCreatePersona, useUpdatePersona, useDeletePersona, useUploadPersonaAvatar } from '../hooks/usePersonas';
 import { confirmPersonaDeletion } from '../lib/deletionConfirm';
 import { useMemories, useCreateMemory, useUpdateMemory, useDeleteMemory } from '../hooks/useMemories';
@@ -17,17 +17,23 @@ import type { PersonaRead } from '../types/persona';
 import { PersonaFormModal } from '../components/PersonaFormModal';
 import { MemoryFormModal } from '../components/MemoryFormModal';
 import { ChatLorebooks, ChatSettingsPanel } from '../components/ChatSettingsPanel';
-import { ChatInput } from '../components/ChatInput';
-import { ChatAvatar } from '../components/ChatMessage';
+import { ChatInput, type ChatInputHandle } from '../components/ChatInput';
+import { LoadMoreButton } from '../components/LoadMoreButton';
+import { ChatAvatar } from '../components/ChatAvatar';
+import { MissionRunHeader } from '../components/MissionRunHeader';
 import { MessageBubble } from '../components/MessageBubble';
 import { StreamingMessageBubble } from '../components/StreamingMessageBubble';
 import type { MemoryRead } from '../types/memory';
-import { ArrowDown, Settings, X, Plus, History, Archive, AlertCircle, CheckCircle2, LoaderCircle, MessageCircle } from 'lucide-react';
-import { Edit2, Trash2 } from 'lucide-react';
+import { ArrowDown, Settings, X, Plus, Archive, MessageSquarePlus, AlertCircle, LoaderCircle, MessageCircle } from 'lucide-react';
+import { Edit2, Star, Trash2 } from 'lucide-react';
 
 const MESSAGE_PAGE_SIZE = 50;
 const HISTORY_TOP_THRESHOLD = 24;
 const FOLLOW_LATEST_THRESHOLD = 50;
+
+function isCompletedReply(message: MessageRead) {
+  return message.role === 'assistant' && message.variants?.some(variant => variant.status === 'completed');
+}
 
 function isNearLatest(container: HTMLDivElement) {
   return container.scrollHeight - container.scrollTop - container.clientHeight < FOLLOW_LATEST_THRESHOLD;
@@ -47,15 +53,30 @@ function timeAgo(dateStr: string): string {
 
 export default function ChatView() {
   const { chatId } = useParams<{ chatId: string }>();
-  return chatId ? <ChatSession key={chatId} chatId={chatId} /> : null;
+  const chat = useChat(chatId ?? '');
+  if (!chatId) return null;
+  // Las partidas de misión tienen su propia pantalla; así siguen funcionando los enlaces guardados
+  if (chat.data?.scenario_id) return <Navigate to={`/missions/runs/${chatId}`} replace />;
+  return <ChatSession key={chatId} chatId={chatId} variant="chat" />;
 }
 
-function ChatSession({ chatId }: { chatId: string }) {
+/**
+ * La sesión de chat: mensajes en streaming, variantes, memorias y lorebooks. La usan los chats 1:1
+ * (`variant="chat"`) y la pantalla de partida de las misiones (`variant="mission"`), que añade la
+ * misión y su objetivo, no deja cambiar la persona y no tiene historial de sesiones.
+ */
+export function ChatSession({ chatId, variant }: { chatId: string; variant: 'chat' | 'mission' }) {
+  const isMission = variant === 'mission';
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const chat = useChat(chatId);
   const { data: chatData } = chat;
+  const { data: run } = useMissionRun(isMission ? chatId : '');
   // Otras sesiones con el mismo personaje, para el historial del panel lateral
-  const { items: siblingChats } = useChats({ characterId: chatData?.character_id, enabled: !!chatData });
+  const [showArchived, setShowArchived] = useState(false);
+  const sessionHistory = useChats({
+    characterId: chatData?.character_id, archived: showArchived, enabled: !!chatData && !isMission, pageSize: 15,
+  });
   const { data: initialMessages, isError: messagesError, refetch } = useChatMessages(chatId, MESSAGE_PAGE_SIZE);
   const { data: character } = useCharacter(chatData?.character_id);
   const { data: personas } = usePersonas();
@@ -65,7 +86,8 @@ function ChatSession({ chatId }: { chatId: string }) {
   const { mutate: activateVariant } = useActivateVariant();
   const { mutate: updateMessage } = useUpdateMessage();
   const { mutate: pinMessage } = usePinMessage();
-  const archiveChat = useArchiveChat();
+  const chatAction = useChatAction();
+  const newChat = useCreateChat();
   const { data: models } = useModels();
 
   // Persona mutations
@@ -73,12 +95,13 @@ function ChatSession({ chatId }: { chatId: string }) {
   const updatePersona = useUpdatePersona();
   const deletePersona = useDeletePersona();
 
-  const handleDeletePersona = async (personaId: string, personaName: string) => {
-    if (!(await confirmPersonaDeletion(personaId, personaName))) return;
-    deletePersona.mutate(personaId, {
+  const handleDeletePersona = async (persona: PersonaRead) => {
+    const action = persona.actions?.delete;
+    if (!action || !(await confirmPersonaDeletion(persona.id, persona.name))) return;
+    deletePersona.mutate(action, {
       onSuccess: () => {
         // Este chat usaba esa persona, así que el backend lo acaba de borrar
-        if (chatData?.persona_id === personaId) navigate('/characters', { replace: true });
+        if (chatData?.persona_id === persona.id) navigate('/characters', { replace: true });
       },
     });
   };
@@ -101,7 +124,7 @@ function ChatSession({ chatId }: { chatId: string }) {
   // Streaming state — just a flag + the pending text to trigger the streamer
   const [isStreaming, setIsStreaming] = useState(false);
   const [pendingUserText, setPendingUserText] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
+  const composerRef = useRef<ChatInputHandle>(null);
   const isGenerating = isStreaming || messages.some(message =>
     message.variants?.some(variant => variant.status === 'pending'),
   );
@@ -124,15 +147,15 @@ function ChatSession({ chatId }: { chatId: string }) {
   const [isPersonaModalOpen, setIsPersonaModalOpen] = useState(false);
   const [editingPersona, setEditingPersona] = useState<PersonaRead | null>(null);
 
-  // Objective state
-  // Misiones: una partida tiene scenario_id; completada, es de solo lectura
-  const isMission = !!chatData?.scenario_id;
-  const isMissionCompleted = chatData?.mission_status === 'completed';
-  const { scenario: missionScenario } = useScenario(chatData?.scenario_id ?? '');
-  const completeMission = useCompleteMission(chatId!);
+  // Una partida completada es de solo lectura
+  const isMissionCompleted = isMission && chatData?.mission_status === 'completed';
+  const missionAction = useMissionAction(chatId);
+  const finishAction = run?.actions?.finish;
+  const objectiveAction = run?.actions?.mark_objective ?? run?.actions?.unmark_objective;
+  const finishing = missionAction.isPending && !!finishAction && missionAction.variables?.href === finishAction.href;
   const handleCompleteMission = () => {
-    if (window.confirm('¿Terminar la misión?\n\nLa partida quedará guardada como completada y ya no se podrá seguir jugando.')) {
-      completeMission.mutate(undefined, { onError: () => setChatError('No se pudo terminar la misión. Inténtalo de nuevo.') });
+    if (finishAction && window.confirm('¿Terminar la misión?\n\nLa partida quedará guardada como completada y ya no se podrá seguir jugando.')) {
+      missionAction.mutate(finishAction, { onError: () => setChatError('No se pudo terminar la misión. Inténtalo de nuevo.') });
     }
   };
 
@@ -141,6 +164,7 @@ function ChatSession({ chatId }: { chatId: string }) {
   const firstMessageRef = useRef<HTMLDivElement>(null);
   const historyAnchor = useRef<{ message: HTMLElement; top: number } | null>(null);
   const followingLatest = useRef(true);
+  const previousTimeline = useRef<MessageRead[]>([]);
   const wasNearTop = useRef(false);
   const historyRequestPending = useRef(false);
   const [pageMounted, setPageMounted] = useState(false);
@@ -148,17 +172,37 @@ function ChatSession({ chatId }: { chatId: string }) {
   const [historyStatus, setHistoryStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const [hasMore, setHasMore] = useState(false);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
+  const [hasUnreadReply, setHasUnreadReply] = useState(false);
 
   useEffect(() => {
     if (!initialMessages) return;
-    setMessages(initialMessages);
-    setHasMore(initialMessages.length === MESSAGE_PAGE_SIZE);
+    setMessages(current => {
+      if (initialMessages.length < MESSAGE_PAGE_SIZE) return initialMessages;
+      const firstPosition = initialMessages[0].position;
+      // Keep loaded history and messages pushed out of the latest page by the new reply.
+      return [...current.filter(message => message.position < firstPosition), ...initialMessages];
+    });
+    if (!pageMounted || initialMessages.length < MESSAGE_PAGE_SIZE) {
+      setHasMore(initialMessages.length === MESSAGE_PAGE_SIZE);
+    }
     setPageMounted(true);
-  }, [initialMessages]);
+  }, [initialMessages, pageMounted]);
 
   useLayoutEffect(() => {
     const container = scrollContainerRef.current;
     if (!container || !pageMounted) return;
+
+    const previous = previousTimeline.current;
+    if (previous !== messages) {
+      previousTimeline.current = messages;
+      const lastPosition = previous.at(-1)?.position ?? -1;
+      if (positioned && !followingLatest.current && messages.some(message =>
+        message.position >= lastPosition && isCompletedReply(message) &&
+        !previous.some(old => old.id === message.id && isCompletedReply(old))
+      )) {
+        setHasUnreadReply(true);
+      }
+    }
 
     const anchor = historyAnchor.current;
     historyAnchor.current = null;
@@ -190,6 +234,7 @@ function ChatSession({ chatId }: { chatId: string }) {
 
     followingLatest.current = isNearLatest(container);
     setShowJumpToLatest(!followingLatest.current);
+    if (followingLatest.current) setHasUnreadReply(false);
     const nearTop = !followingLatest.current && container.scrollTop <= HISTORY_TOP_THRESHOLD;
     const reachedTop = nearTop && !wasNearTop.current;
     wasNearTop.current = nearTop;
@@ -206,6 +251,7 @@ function ChatSession({ chatId }: { chatId: string }) {
     container.scrollTop = container.scrollHeight;
     container.focus({ preventScroll: true });
     setShowJumpToLatest(false);
+    setHasUnreadReply(false);
   };
 
   const handleLoadMore = async () => {
@@ -234,7 +280,9 @@ function ChatSession({ chatId }: { chatId: string }) {
   const handlePersonaSubmit = async (data: any, file?: File | null) => {
     try {
       if (editingPersona) {
-        await updatePersona.mutateAsync({ id: editingPersona.id, data });
+        const action = editingPersona.actions?.edit;
+        if (!action) return;
+        await updatePersona.mutateAsync({ action, data: { name: data.name, description: data.description } });
         if (file) await uploadPersonaAvatar.mutateAsync({ id: editingPersona.id, file });
       } else {
         const newPersona = await createPersona.mutateAsync(data);
@@ -274,11 +322,15 @@ function ChatSession({ chatId }: { chatId: string }) {
   };
 
   const handleUserMessageCreated = (msg: MessageRead) => {
-    setDraft('');
+    composerRef.current?.clear();
     setMessages(prev => prev.some(message => message.id === msg.id) ? prev : [...prev, msg]);
   };
 
   const handleAssistantMessageCreated = (msg: MessageRead) => {
+    if (!isMission && chatData?.character_id) {
+      void queryClient.invalidateQueries({ queryKey: ['posts', chatData.character_id] });
+      void queryClient.invalidateQueries({ queryKey: ['posts', 'feed'] });
+    }
     setMessages(prev => prev.some(message => message.id === msg.id)
       ? prev.map(message => message.id === msg.id ? msg : message)
       : [...prev, msg]);
@@ -291,80 +343,92 @@ function ChatSession({ chatId }: { chatId: string }) {
 
   // ── Swipe callbacks (called by MessageBubble) ───────────────────────────
 
-  const handleSwipeComplete = (msgId: string, updatedMsg: MessageRead) => {
-    setMessages(prev => prev.map(m => m.id === msgId ? updatedMsg : m));
+  const applyMessageUpdate = (updated: MessageRead) => {
+    setMessages(previous => previous.map(message => message.id === updated.id ? updated : message));
   };
+
+  const handleSwipeComplete = (_msgId: string, updatedMsg: MessageRead) => applyMessageUpdate(updatedMsg);
 
   // ── Per-message action callbacks ────────────────────────────────────────
 
   const handleSaveEdit = (msgId: string, newContent: string) => {
-    updateMessage({ chatId: chatId!, messageId: msgId, data: { content: newContent } });
+    updateMessage({ chatId, messageId: msgId, data: { content: newContent } }, { onSuccess: applyMessageUpdate });
   };
 
   const openingFailed = (!initialMessages && messagesError) || (!chatData && chat.isError);
   if (!pageMounted || !chatData) {
-    return <ChatOpening onRetry={openingFailed ? () => {
+    return <ChatOpening mission={isMission} onRetry={openingFailed ? () => {
       if (!chatData) void chat.refetch();
       if (!initialMessages) void refetch();
     } : undefined} />;
   }
 
-  const persona = personas?.find(p => p.id === chatData?.persona_id);
+  const persona = personas?.find(p => p.id === chatData.persona_id);
+
+  const startNewChat = () => {
+    if (isMission || newChat.isPending) return;
+    if (composerRef.current?.hasDraft() && !window.confirm('Tienes un mensaje sin enviar. ¿Abrir un chat nuevo?')) return;
+
+    newChat.mutate({
+      character_id: chatData.character_id,
+      persona_id: chatData.persona_id,
+      model: chatData.model,
+      temperature: chatData.temperature,
+    }, { onSuccess: created => navigate('/chats/' + created.id) });
+  };
+
+  const settingsLabel = isMission ? 'Ajustes de la partida' : 'Configuración del chat';
+  const settingsButton = (
+    <button
+      ref={settingsButtonRef}
+      type="button"
+      onClick={() => { if (isSettingsOpen) closeSettings(); else setIsSettingsOpen(true); }}
+      aria-expanded={isSettingsOpen}
+      aria-controls={isSettingsOpen ? 'chat-settings' : undefined}
+      aria-label={settingsLabel}
+      title={settingsLabel}
+      className="grid size-10 shrink-0 place-items-center rounded-xl border border-white/10 text-foreground transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-primary aria-expanded:bg-primary/10 aria-expanded:text-primary"
+    >
+      <Settings size={18} aria-hidden="true" />
+    </button>
+  );
 
   return (<>
-    {!positioned && <ChatOpening />}
+    {!positioned && <ChatOpening mission={isMission} />}
     <div inert={!positioned} className={`relative flex h-full min-h-0 min-w-0 flex-col md:flex-row ${positioned ? '' : 'invisible'}`}>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="z-20 shrink-0 border-b border-white/8 bg-panel px-3 py-2.5 sm:px-6">
-          <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <ChatAvatar name={character?.name || 'Chat'} url={character?.avatar_url ?? undefined} />
-              <h1 className="truncate font-display text-lg font-semibold text-white sm:text-xl">
-                {character?.name || 'Chat'}
-              </h1>
-            </div>
-            <button
-              ref={settingsButtonRef}
-              type="button"
-              onClick={() => { if (isSettingsOpen) closeSettings(); else setIsSettingsOpen(true); }}
-              aria-expanded={isSettingsOpen}
-              aria-controls={isSettingsOpen ? 'chat-settings' : undefined}
-              aria-label="Configuración del chat"
-              title="Configuración del chat"
-              className="grid size-10 shrink-0 place-items-center rounded-xl border border-white/10 text-foreground transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-primary aria-expanded:bg-primary/10 aria-expanded:text-primary"
-            >
-              <Settings size={18} aria-hidden="true" />
-            </button>
-          </div>
-        </header>
-
-        {/* Panel de misión (solo en partidas) */}
-        {isMission && (
-          <div className="bg-danger/5 border-b border-danger/10 p-3 z-10 w-full shrink-0">
-            <div className="max-w-7xl mx-auto px-4 flex flex-wrap items-center justify-between gap-3 text-sm">
-              <div className="flex min-w-0 flex-1 items-center gap-2 text-danger">
-                <span className="font-bold tracking-wider uppercase whitespace-nowrap">
-                  {missionScenario?.name ? `Misión · ${missionScenario.name}` : 'Misión'}
-                </span>
-                <span className="text-foreground/80 font-body truncate">{chatData?.current_objective}</span>
+      <div data-chat-mode={isMission ? 'mission' : undefined} className={'flex min-h-0 min-w-0 flex-1 flex-col ' +
+        (isMission ? 'bg-[#0b100e]' : '')}>
+        {isMission ? (
+          <MissionRunHeader
+            missionName={run?.scenario_name}
+            characterName={character?.name ?? run?.character_name}
+            characterAvatarUrl={(character?.avatar_url ?? run?.character_avatar_url) ?? undefined}
+            objective={chatData.current_objective ?? run?.objective}
+            completed={isMissionCompleted}
+            completedAt={chatData.mission_completed_at}
+            finishing={finishing}
+            canFinish={!isGenerating && !missionAction.isPending}
+            objectiveCompleted={chatData.objective_completed ?? false}
+            unmarkObjective={!!run?.actions?.unmark_objective}
+            updatingObjective={missionAction.isPending && !finishing}
+            onToggleObjective={objectiveAction ? () => missionAction.mutate(objectiveAction, {
+              onError: () => setChatError('No se pudo actualizar el objetivo. Inténtalo de nuevo.'),
+            }) : undefined}
+            onFinish={finishAction ? handleCompleteMission : undefined}
+            settingsButton={settingsButton}
+          />
+        ) : (
+          <header className="z-20 shrink-0 border-b border-white/8 bg-panel px-3 py-2.5 sm:px-6">
+            <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <ChatAvatar name={character?.name || 'Chat'} url={character?.avatar_url ?? undefined} />
+                <h1 className="truncate font-display text-lg font-semibold text-white sm:text-xl">
+                  {character?.name || 'Chat'}
+                </h1>
               </div>
-              {isMissionCompleted ? (
-                <span className="inline-flex items-center gap-1.5 text-success text-xs font-medium shrink-0">
-                  <CheckCircle2 size={14} aria-hidden="true" />
-                  Completada{chatData?.mission_completed_at ? ` el ${new Date(chatData.mission_completed_at).toLocaleDateString('es')}` : ''}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleCompleteMission}
-                  disabled={completeMission.isPending || isGenerating}
-                  className="shrink-0 rounded border border-success/40 px-3 py-1 text-xs font-medium text-success transition-colors hover:bg-success/10 disabled:opacity-50"
-                >
-                  {completeMission.isPending ? 'Terminando…' : 'Terminar misión'}
-                </button>
-              )}
+              {settingsButton}
             </div>
-          </div>
+          </header>
         )}
 
         {/* Messages scroll area */}
@@ -393,6 +457,11 @@ function ChatSession({ chatId }: { chatId: string }) {
             </div>
           )}
           <div ref={messageListRef} className="mx-auto flex max-w-[51rem] flex-col gap-4 px-3 sm:gap-5 sm:px-6">
+            {isMission && (
+              <div className="flex items-center gap-3 py-1 text-center text-xs font-medium tracking-wide text-success before:h-px before:flex-1 before:bg-success/15 after:h-px after:flex-1 after:bg-success/15">
+                Relato de la partida
+              </div>
+            )}
             {messages.map((msg, index) => (
               <div key={msg.id} ref={index === 0 ? firstMessageRef : undefined}>
                 <MessageBubble
@@ -403,12 +472,14 @@ function ChatSession({ chatId }: { chatId: string }) {
                   personaName={persona?.name}
                   personaAvatarUrl={persona?.avatar_url ?? undefined}
                   isAnyStreaming={isGenerating}
-                  onDelete={msgId => deleteMessage({ chatId: chatId!, messageId: msgId })}
-                  onPin={(msgId, isPinned) => pinMessage({ chatId: chatId!, messageId: msgId, isPinned })}
+                  onDelete={msgId => deleteMessage({ chatId, messageId: msgId }, {
+                    onSuccess: () => setMessages(previous => previous.filter(message => message.id !== msgId)),
+                  })}
+                  onPin={(msgId, isPinned) => pinMessage({ chatId, messageId: msgId, isPinned }, { onSuccess: applyMessageUpdate })}
                   onRemember={content => { setMemoryDefaultContent(content); setEditingMemory(null); setIsMemoryModalOpen(true); }}
                   onEdit={() => {}}
                   onSaveEdit={handleSaveEdit}
-                  onActivateVariant={(msgId, variantId) => activateVariant({ chatId: chatId!, messageId: msgId, variantId })}
+                  onActivateVariant={(msgId, variantId) => activateVariant({ chatId, messageId: msgId, variantId }, { onSuccess: applyMessageUpdate })}
                   onSwipeComplete={handleSwipeComplete}
                   onSwipeStart={() => setIsStreaming(true)}
                   onSwipeEnd={() => setIsStreaming(false)}
@@ -438,15 +509,18 @@ function ChatSession({ chatId }: { chatId: string }) {
         </div>
 
         <div className="relative shrink-0">
+          <span aria-live="polite" className="sr-only">{hasUnreadReply ? 'Hay una respuesta nueva' : ''}</span>
           {showJumpToLatest && (
             <button
               type="button"
-              aria-label="Volver al último mensaje"
+              aria-label={hasUnreadReply ? 'Volver al último mensaje, hay una respuesta nueva' : 'Volver al último mensaje'}
               title="Volver al último mensaje"
               onClick={jumpToLatest}
-              className="absolute bottom-full left-1/2 z-10 mb-2 grid size-11 -translate-x-1/2 place-items-center rounded-full border border-white/15 bg-raised text-white shadow-lg shadow-black/30 transition-colors hover:bg-edge focus-visible:outline-2 focus-visible:outline-primary"
+              className={'absolute bottom-full left-1/2 z-10 mb-2 inline-flex h-11 -translate-x-1/2 items-center justify-center gap-2 whitespace-nowrap rounded-full border bg-raised text-white shadow-lg shadow-black/30 transition-colors hover:bg-edge focus-visible:outline-2 focus-visible:outline-primary ' +
+                (hasUnreadReply ? 'border-primary/45 px-3' : 'w-11 border-white/15')}
             >
-              <ArrowDown size={19} aria-hidden="true" />
+              <ArrowDown size={19} aria-hidden="true" className={hasUnreadReply ? 'text-primary' : undefined} />
+              {hasUnreadReply && <span aria-hidden="true" className="text-sm font-medium">Respuesta nueva</span>}
             </button>
           )}
 
@@ -466,20 +540,38 @@ function ChatSession({ chatId }: { chatId: string }) {
           {isMissionCompleted ? (
             <div className="shrink-0 border-t border-white/5 bg-surface/60 px-6 py-4 text-center text-sm text-muted">
               Misión terminada. La partida queda guardada para leerla cuando quieras.{' '}
-              <button type="button" onClick={() => navigate('/scenarios')} className="text-primary-hover underline underline-offset-4 hover:text-foreground">
-                Volver a Misiones
-              </button>
+              <Link to="/missions/runs?estado=completadas" className="text-primary-hover underline underline-offset-4 hover:text-foreground">
+                Volver a Mis partidas
+              </Link>{' · '}
+              <Link to="/missions" className="text-primary-hover underline underline-offset-4 hover:text-foreground">
+                Misiones
+              </Link>
             </div>
           ) : (
-            <ChatInput onSend={handleSendText} isStreaming={isGenerating} value={draft} onChange={setDraft} />
+            <ChatInput ref={composerRef} mission={isMission} onSend={handleSendText} isStreaming={isGenerating} />
           )}
         </div>
 
       </div>
 
       {isSettingsOpen && (
-        <ChatSettingsPanel onClose={closeSettings}>{{
+        <ChatSettingsPanel
+          onClose={closeSettings}
+          title={isMission ? 'Ajustes de la partida' : 'Ajustes del chat'}
+          visible={isMission ? ['session', 'context'] : undefined}
+        >{{
           session: <>
+            {!isMission && (
+              <div className="space-y-2">
+                <button type="button" onClick={startNewChat} disabled={newChat.isPending}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3 text-sm font-semibold text-primary-hover hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
+                  <MessageSquarePlus size={17} aria-hidden="true" />
+                  {newChat.isPending ? 'Abriendo chat…' : 'Nuevo chat'}
+                </button>
+                <p className="text-xs text-muted">Abre otra sesión con este personaje y tu persona actual.</p>
+                {newChat.isError && <p role="alert" className="text-sm text-danger">No se pudo abrir el chat nuevo. Inténtalo de nuevo.</p>}
+              </div>
+            )}
             <div className="space-y-2">
               <label htmlFor="chat-model" className="block text-sm font-medium text-foreground">Modelo</label>
               <select
@@ -530,6 +622,16 @@ function ChatSession({ chatId }: { chatId: string }) {
 
             <hr className="border-white/5 my-6" />
 
+            {isMission ? (
+              <div className="space-y-3">
+                <h3 className="font-display text-lg text-white">Tu persona</h3>
+                <div className="flex items-center gap-3 rounded-[3px] border border-primary/40 bg-primary/10 p-2.5">
+                  <ChatAvatar name={persona?.name ?? '?'} url={persona?.avatar_url ?? undefined} />
+                  <span className="font-body text-sm font-medium text-foreground [overflow-wrap:anywhere]">{persona?.name ?? 'Persona'}</span>
+                </div>
+                <p className="text-[11px] leading-tight text-muted font-body">La persona se queda fija durante toda la misión.</p>
+              </div>
+            ) : (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-lg text-white">Tu persona</h3>
@@ -563,20 +665,32 @@ function ChatSession({ chatId }: { chatId: string }) {
                     </div>
 
                     <div className="flex space-x-1 shrink-0">
-                      <button
+                      {p.actions?.set_default && <button type="button" title="Marcar como predeterminada"
+                        aria-label={'Marcar ' + p.name + ' como predeterminada'}
+                        className="p-1 text-muted hover:text-primary-hover" disabled={updatePersona.isPending}
+                        onClick={e => {
+                          e.stopPropagation();
+                          const action = p.actions?.set_default;
+                          if (action) updatePersona.mutate({ action }, {
+                            onError: () => setChatError('No se pudo marcar la persona como predeterminada.'),
+                          });
+                        }}>
+                        <Star size={14} aria-hidden="true" />
+                      </button>}
+                      {p.actions?.edit && <button
                         onClick={e => { e.stopPropagation(); setEditingPersona(p); setIsPersonaModalOpen(true); }}
                         className="p-1 text-muted hover:text-primary-hover transition-colors rounded"
                         title="Editar"
                       >
                         <Edit2 size={14} />
-                      </button>
-                      <button
-                        onClick={e => { e.stopPropagation(); void handleDeletePersona(p.id, p.name); }}
+                      </button>}
+                      {p.actions?.delete && <button
+                        onClick={e => { e.stopPropagation(); void handleDeletePersona(p); }}
                         className="p-1 text-muted hover:text-danger transition-colors rounded"
                         title="Eliminar"
                       >
                         <Trash2 size={14} />
-                      </button>
+                      </button>}
                     </div>
                   </div>
                 ))}
@@ -585,10 +699,14 @@ function ChatSession({ chatId }: { chatId: string }) {
                 )}
               </div>
             </div>
+            )}
           </>,
+          lorebooks: !isMission && <ChatLorebooks chatId={chatId} readOnly={false} />,
           context: <>
-            <ChatLorebooks chatId={chatId} readOnly={isMissionCompleted} />
-            <hr className="border-white/10" />
+            {isMission && <>
+              <ChatLorebooks chatId={chatId} readOnly={isMissionCompleted} />
+              <hr className="border-white/10" />
+            </>}
             {/* Memories Section */}
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -640,74 +758,77 @@ function ChatSession({ chatId }: { chatId: string }) {
               </div>
             </div>
           </>,
-          history: <>
-            {/* Chat History Section (solo chats normales: una partida de misión va aparte) */}
-            {!isMission && (() => {
-              // El backend ya los filtra por personaje, sin archivados y más recientes primero
-              const siblings = siblingChats;
-
-              if (siblings.length === 0) return <p className="text-sm text-muted">A?n no hay sesiones en el historial.</p>;
-
-              return (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <History size={12} className="text-muted" />
-                    <h3 className="font-display text-lg text-white">Sesiones con este personaje</h3>
-                  </div>
-                  <div className="space-y-1.5">
-                    {siblings.map((session, idx) => {
-                      const isCurrent = session.id === chatId;
-                      return (
-                        <div
-                          key={session.id}
-                          className={`group flex items-center justify-between rounded-[3px] px-3 py-2 border transition-colors ${isCurrent
-                            ? 'bg-primary/10 border-primary/30'
-                            : 'bg-tile/50 border-white/5 hover:border-white/15 hover:bg-tile cursor-pointer'
-                          }`}
-                          onClick={() => !isCurrent && (setIsSettingsOpen(false), navigate(`/chats/${session.id}`))}
-                        >
-                          <div className="min-w-0">
-                            <p className={`font-body text-sm truncate ${isCurrent ? 'text-primary-hover' : 'text-foreground'}`}>
-                              Sesión {siblings.length - idx}
-                              {isCurrent && (
-                                <span className="ml-2 font-mono text-[9px] text-primary uppercase tracking-widest">actual</span>
-                              )}
-                            </p>
-                            <p className="font-mono text-[10px] text-muted/60 mt-0.5">{timeAgo(session.created_at)}</p>
-                          </div>
-                          <div className="flex items-center">
-                            {!isCurrent && (
-                              <button
-                                onClick={e => { e.stopPropagation(); archiveChat.mutate(session.id); }}
-                                className="p-1.5 mr-1 text-muted hover:text-primary-hover transition-all"
-                                title="Archivar Sesión"
-                              >
-                                <Archive size={12} />
-                              </button>
-                            )}
-                            {!isCurrent && (
-                              <span className="font-mono text-[10px] text-muted/50 shrink-0">&rarr;</span>
-                            )}
-                          </div>
+          history: !isMission && (
+            <section aria-labelledby="chat-sessions-title" className="space-y-3">
+              <h3 id="chat-sessions-title" className="font-display text-lg text-white">Sesiones con este personaje</h3>
+              <label className="flex items-center gap-2 text-sm text-muted">
+                <input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />
+                Mostrar sesiones archivadas
+              </label>
+              {sessionHistory.isLoading && <p role="status" className="text-sm text-muted">Cargando sesiones…</p>}
+              {sessionHistory.isError && <p role="alert" className="text-sm text-danger">No se pudieron cargar todas las sesiones.</p>}
+              {!sessionHistory.isLoading && !sessionHistory.isError && !sessionHistory.items.length &&
+                <p className="text-sm text-muted">Aún no hay sesiones en el historial.</p>}
+              <ul className="divide-y divide-white/10">
+                {sessionHistory.items.map((session, index) => {
+                  const current = session.id === chatId;
+                  const roleName = personas?.find(item => item.id === session.persona_id)?.name;
+                  const title = 'Sesión ' + (index + 1);
+                  const detail = [roleName, timeAgo(session.created_at)].filter(Boolean).join(' · ');
+                  return (
+                    <li key={session.id} className="flex items-center gap-2 py-0.5">
+                      {current ? (
+                        <div aria-current="true" className="min-w-0 flex-1 px-1 py-2">
+                          <p className="text-sm font-medium text-primary-hover">{title} <span className="ml-1 text-xs text-muted">Actual</span></p>
+                          <p className="truncate text-xs text-muted">{detail}</p>
                         </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })()}
-            {isMission && <p className="text-sm text-muted">Consulta las partidas desde <button type="button" onClick={() => navigate('/settings?tab=partidas')} className="text-primary underline underline-offset-2">Configuración → Partidas</button>.</p>}
-          </>,
+                      ) : (
+                        <>
+                          <Link to={'/chats/' + session.id} className="min-w-0 flex-1 rounded-lg px-1 py-2 hover:text-primary-hover focus-visible:outline-2 focus-visible:outline-primary">
+                            <p className="text-sm">{title}</p>
+                            <p className="truncate text-xs text-muted">{detail}</p>
+                          </Link>
+
+                        </>
+                      )}
+                      {(['archive', 'unarchive', 'delete'] as const).map(kind => {
+                        const action = session.actions?.[kind];
+                        if (!action) return null;
+                        const label = { archive: 'Archivar', unarchive: 'Desarchivar', delete: 'Eliminar' }[kind];
+                        return (
+                          <button key={kind} type="button" disabled={chatAction.isPending || (current && isGenerating)}
+                            onClick={() => {
+                              if (kind === 'delete' && !window.confirm('¿Eliminar esta sesión y sus mensajes?')) return;
+                              chatAction.mutate({ chatId: session.id, action }, {
+                                onSuccess: () => {
+                                  if (current && kind === 'delete') navigate('/characters', { replace: true });
+                                },
+                              });
+                            }}
+                            aria-label={label + ' ' + title.toLowerCase()} title={label + ' sesión'}
+                            className="grid size-9 shrink-0 place-items-center rounded-lg text-muted hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
+                            {kind === 'delete' ? <Trash2 size={15} aria-hidden="true" /> : <Archive size={15} aria-hidden="true" />}
+                          </button>
+                        );
+                      })}
+                    </li>
+                  );
+                })}
+              </ul>
+              {chatAction.isError && <p role="alert" className="text-sm text-danger">No se pudo actualizar la sesión.</p>}
+              <LoadMoreButton hasMore={sessionHistory.hasMore} isLoading={sessionHistory.isLoadingMore} onClick={sessionHistory.loadMore} />
+            </section>
+          ),
         }}</ChatSettingsPanel>
       )}
 
-      <PersonaFormModal
+      {!isMission && <PersonaFormModal
         isOpen={isPersonaModalOpen}
         onClose={() => setIsPersonaModalOpen(false)}
         onSubmit={handlePersonaSubmit}
         persona={editingPersona}
         isPending={createPersona.isPending || updatePersona.isPending || uploadPersonaAvatar.isPending}
-      />
+      />}
 
       <MemoryFormModal
         isOpen={isMemoryModalOpen}
@@ -721,7 +842,7 @@ function ChatSession({ chatId }: { chatId: string }) {
   </>);
 }
 
-function ChatOpening({ onRetry }: { onRetry?: () => void }) {
+function ChatOpening({ onRetry, mission = false }: { onRetry?: () => void; mission?: boolean }) {
   return (
     <div className="absolute inset-0 grid place-items-center overflow-hidden bg-base px-5">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_45%,color-mix(in_srgb,var(--color-primary)_10%,transparent),transparent_65%)]" />
@@ -731,14 +852,14 @@ function ChatOpening({ onRetry }: { onRetry?: () => void }) {
         </div>
         {onRetry ? (
           <>
-            <p role="alert" className="font-display text-2xl text-white">No se pudo abrir el chat</p>
+            <p role="alert" className="font-display text-2xl text-white">{mission ? 'No se pudo abrir la partida' : 'No se pudo abrir el chat'}</p>
             <button type="button" onClick={onRetry} className="mt-4 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-ink hover:bg-primary-hover">
               Reintentar
             </button>
           </>
         ) : (
           <>
-            <p role="status" className="font-display text-2xl text-white">Abriendo conversación</p>
+            <p role="status" className="font-display text-2xl text-white">{mission ? 'Abriendo la partida' : 'Abriendo conversación'}</p>
             <div aria-hidden="true" className="mt-5 space-y-2 motion-safe:animate-pulse">
               <div className="h-3 w-3/4 rounded-full bg-white/10" />
               <div className="ml-auto h-3 w-1/2 rounded-full bg-primary/20" />

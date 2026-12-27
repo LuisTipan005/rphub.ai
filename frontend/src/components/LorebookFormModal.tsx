@@ -129,7 +129,7 @@ function LorebookEditor({ lorebook, entries, onClose, onSaved }: {
 
       <form id="lorebook-editor" onSubmit={event => {
         event.preventDefault();
-        if (!save.isPending) save.mutate({ id: lorebook?.id, data, photo }, { onSuccess: onSaved });
+        if (!save.isPending) save.mutate({ book: lorebook ?? undefined, data, photo }, { onSuccess: onSaved });
       }} className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 custom-scrollbar sm:p-6">
         <fieldset disabled={save.isPending} className="grid gap-5 sm:grid-cols-[9rem_minmax(0,1fr)]">
           <div>
@@ -287,7 +287,7 @@ function LinkedCharacters({ lorebookId, changes, onToggle, disabled }: {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const query = useDebouncedValue(search.trim());
-  const { items, isLoading, isError: charactersError, hasMore, isLoadingMore, loadMore } = useCharacters({ mine: true, q: query, enabled: open });
+  const { items, isLoading, isError: charactersError, hasMore, isLoadingMore, loadMore } = useCharacters({ mine: true, q: query, enabled: open, lorebookEditor: lorebookId ?? "new" });
   const { data: linked, isLoading: isLoadingLinks, isError: linksError } = useLorebookCharacters(lorebookId);
   const linkedIds = new Set(linked?.map(character => character.id));
   const canEdit = !lorebookId || Boolean(linked);
@@ -323,6 +323,8 @@ function LinkedCharacters({ lorebookId, changes, onToggle, disabled }: {
               {items.map(character => {
                 const initial = linkedIds.has(character.id);
                 const isLinked = changes[character.id] ?? initial;
+                const action = character.lorebook_actions?.[initial ? 'unlink' : 'link'];
+                if (!action) return null;
                 const photo = lorebookImageUrl(character.avatar_url);
                 return (
                   <li key={character.id} className="min-w-0">

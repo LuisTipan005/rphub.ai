@@ -1,6 +1,7 @@
 import { isAxiosError } from "axios";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePaginatedList } from "./usePaginatedList";
+import { executeResourceAction } from "../lib/api/resourceAction";
 import { client } from "../lib/api/client";
 import type { LorebookRead, LorebookEditorSave, LorebookPreviewRequest, LorebookTrace, LorebookEntryRead } from "../types/lorebook";
 
@@ -13,8 +14,9 @@ import type { LorebookRead, LorebookEditorSave, LorebookPreviewRequest, Lorebook
  */
 export type LorebookScope = "mine" | "linked" | "public";
 
-export const useLorebooks = ({ includePublic = false, q, scope, enabled, pageSize }: {
+export const useLorebooks = ({ includePublic = false, q, scope, enabled, pageSize, characterId }: {
   includePublic?: boolean;
+  characterId?: string;
   q?: string;
   scope?: LorebookScope;
   enabled?: boolean;
@@ -23,20 +25,23 @@ export const useLorebooks = ({ includePublic = false, q, scope, enabled, pageSiz
   usePaginatedList<LorebookRead>(
     ["lorebooks", "list"],
     "/lorebooks/",
-    { include_public: includePublic || undefined, q: q?.trim() || undefined, scope },
-    { enabled, pageSize, staleTime: 5 * 60 * 1000 },
+    { include_public: includePublic || undefined, q: q?.trim() || undefined, scope, character_id: characterId },
+    { followLinks: true, enabled, pageSize, staleTime: 5 * 60 * 1000 },
   );
 
 export function useSaveLorebookEditor() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, data, photo }: { id?: string; data: LorebookEditorSave; photo?: File }) => {
+    mutationFn: async ({ book, data, photo }: { book?: LorebookRead; data: LorebookEditorSave; photo?: File }) => {
       const form = new FormData();
       form.append("draft", JSON.stringify(data));
-      if (id) form.append("lorebook_id", id);
+      if (book) form.append("lorebook_id", book.id);
       if (photo) form.append("photo", photo);
       try {
-        return (await client.post<LorebookRead>("/lorebooks/editor", form)).data;
+        if (!book) return (await client.post<LorebookRead>("/lorebooks/editor", form)).data;
+        const action = book.actions?.edit;
+        if (!action) throw new Error("No puedes editar este lorebook.");
+        return (await executeResourceAction<LorebookRead>(action, form)).data;
       } catch (error) {
         const message = isAxiosError<{ error?: { message?: string } }>(error) && error.response?.data?.error?.message;
         throw new Error(message || "No se pudo guardar el lorebook.");
@@ -45,6 +50,7 @@ export function useSaveLorebookEditor() {
     onSuccess: async (_, { data }) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["lorebooks"] }),
+        queryClient.invalidateQueries({ queryKey: ["characters", "list"] }),
         ...Object.keys(data.character_links ?? {}).map(id => queryClient.invalidateQueries({ queryKey: ["characters", id, "lorebooks"] })),
       ]);
     },
@@ -66,12 +72,15 @@ export function usePreviewLorebook() {
 export const useDeleteLorebook = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (id: string) => {
-      const res = await client.delete(`/lorebooks/${id}`);
+    mutationFn: async (book: LorebookRead) => {
+      const action = book.actions?.delete;
+      if (!action) throw new Error("No puedes eliminar este lorebook.");
+      const res = await executeResourceAction(action);
       return res.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["lorebooks"] });
+      queryClient.invalidateQueries({ queryKey: ["characters"] });
     },
   });
 };

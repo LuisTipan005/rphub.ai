@@ -118,3 +118,30 @@ def test_editor_saves_own_character_links_atomically(alice, bob, make_character)
     assert linked(book_id) == {str(replacement)}
     assert save("Costa actualizada", {str(replacement): True}, book_id).status_code == 200
     assert len(alice.client.get(f"/api/lorebooks/{book_id}/characters").json()) == 1
+
+
+def test_lorebook_actions_depend_on_owner_and_character_link(alice, bob, make_character):
+    character_id = make_character(alice)
+    created = alice.client.post("/api/lorebooks/", json={"name": "Guía", "visibility": "public"}).json()
+    book_id = created["id"]
+    assert set(created["actions"]) == {"edit", "delete"}
+    public_book = bob.client.get("/api/lorebooks/?scope=public").json()[0]
+    assert public_book["actions"] == {}
+
+    candidates = alice.client.get("/api/lorebooks/", params={"include_public": True, "character_id": character_id}).json()
+    action = candidates[0]["actions"]["link"]
+    assert action == {"href": f"/api/characters/{character_id}", "method": "PATCH"}
+
+    editor_char = alice.client.get("/api/characters/", params={"mine": True, "lorebook_editor": book_id}).json()[0]
+    edit = created["actions"]["edit"]
+    assert editor_char["lorebook_actions"] == {"link": edit}
+    assert bob.client.get("/api/characters/", params={"lorebook_editor": book_id}).status_code == 403
+
+    assert alice.client.request(action["method"], action["href"], json={"lorebook_links": {book_id: True}}).is_success
+    linked = alice.client.get(f"/api/characters/{character_id}/lorebooks").json()[0]
+    assert linked["actions"]["unlink"] == action
+    assert "link" not in linked["actions"]
+    editor_char = alice.client.get("/api/characters/", params={"mine": True, "lorebook_editor": book_id}).json()[0]
+    assert editor_char["lorebook_actions"] == {"unlink": edit}
+    assert alice.client.request(action["method"], action["href"], json={"lorebook_links": {book_id: False}}).is_success
+    assert alice.client.get(f"/api/characters/{character_id}/lorebooks").json() == []

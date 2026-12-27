@@ -1,3 +1,5 @@
+import { executeResourceAction } from "../lib/api/resourceAction";
+import type { components } from "../types/api";
 import { queryOptions, useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { client } from "../lib/api/client";
 import type { FeedPost, PostRead, PostCommentRead, PostCommentCreate, PostCreate } from "../types/post";
@@ -24,12 +26,14 @@ export const usePosts = (characterId: string | undefined) => useQuery(characterP
  * por página. `mine` deja solo las de tus personajes.
  */
 export const useFeed = ({ mine }: { mine?: boolean } = {}) =>
-  usePaginatedList<FeedPost>(["posts", "feed"], "/posts/feed", { mine: mine || undefined }, { staleTime: 30 * 1000 });
+  usePaginatedList<FeedPost>(["posts", "feed"], "/posts/feed", { mine: mine || undefined }, { followLinks: true, staleTime: 30 * 1000 });
 
 /** Un cambio en un post se ve en la ficha del personaje y en el feed. */
 const invalidatePosts = (queryClient: QueryClient, characterId: string) => {
-  queryClient.invalidateQueries({ queryKey: ["posts", characterId] });
-  queryClient.invalidateQueries({ queryKey: ["posts", "feed"] });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["posts", characterId] }),
+    queryClient.invalidateQueries({ queryKey: ["posts", "feed"] }),
+  ]);
 };
 
 export const useCreatePost = (characterId: string) => {
@@ -44,19 +48,19 @@ export const useCreatePost = (characterId: string) => {
       return res.data as PostRead;
     },
     onSuccess: () => {
-      invalidatePosts(queryClient, characterId);
+      return invalidatePosts(queryClient, characterId);
     },
   });
 };
 
+type PostAction = components["schemas"]["PostAction"];
+
 export const useDeletePost = (characterId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (postId: string) => {
-      await client.delete(`/posts/${postId}`);
-    },
+    mutationFn: async (action: PostAction) => { await executeResourceAction(action); },
     onSuccess: () => {
-      invalidatePosts(queryClient, characterId);
+      return invalidatePosts(queryClient, characterId);
     },
   });
 };
@@ -79,13 +83,12 @@ export const usePostComments = (postId: string | undefined) => {
 export const useAddComment = (postId: string, characterId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (data: PostCommentCreate) => {
-      const res = await client.post(`/posts/${postId}/comments`, data);
-      return res.data as PostCommentRead[];
+    mutationFn: async ({ action, data }: { action: PostAction; data: PostCommentCreate }) => {
+      return (await executeResourceAction<PostCommentRead[]>(action, data)).data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["post_comments", postId] });
-      invalidatePosts(queryClient, characterId);
+      return invalidatePosts(queryClient, characterId);
     },
   });
 };
@@ -98,25 +101,19 @@ export const useDeleteComment = (postId: string, characterId: string) => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["post_comments", postId] });
-      invalidatePosts(queryClient, characterId);
+      return invalidatePosts(queryClient, characterId);
     },
   });
 };
 
 // ── Likes ──────────────────────────────────────────────────────────────────
 
-export const useToggleLike = (postId: string, characterId: string) => {
+export const useToggleLike = (characterId: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (currentlyLiked: boolean) => {
-      if (currentlyLiked) {
-        await client.delete(`/posts/${postId}/likes`);
-      } else {
-        await client.post(`/posts/${postId}/likes`);
-      }
-    },
+    mutationFn: async (action: PostAction) => { await executeResourceAction(action); },
     onSuccess: () => {
-      invalidatePosts(queryClient, characterId);
+      return invalidatePosts(queryClient, characterId);
     },
   });
 };

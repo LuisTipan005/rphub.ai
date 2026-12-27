@@ -1,3 +1,4 @@
+from sqlalchemy import delete
 from sqlmodel import Session, select
 from app.models.memory import Memory
 import uuid
@@ -17,10 +18,7 @@ def delete_memory(session: Session, memory: Memory) -> None:
     session.commit()
 
 def delete_all_memories_by_chat(session: Session, chat_id: uuid.UUID) -> None:
-    statement = select(Memory).where(Memory.chat_id == chat_id)
-    memories = session.exec(statement).all()
-    for m in memories:
-        session.delete(m)
+    session.execute(delete(Memory).where(Memory.chat_id == chat_id))
     session.commit()
 
 def get_memory_by_id(session: Session, memory_id: uuid.UUID) -> Memory | None:

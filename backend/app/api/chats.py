@@ -1,20 +1,37 @@
 import uuid
 from typing import Optional
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request, Response
 from sqlmodel import Session
 
 from app.db.postgres import get_session
-from app.core.pagination import Page, page_params
+from app.core.pagination import LINK_PAGINATION_RESPONSE, Page, linked_page, page_params
 from app.core.rate_limit import limit_llm
 from app.core.security import get_current_user
 from app.models.user import User
-from app.schemas.chat_schema import ChatCreate, ChatRead, ChatUpdate
+from app.schemas.chat_schema import ChatAction, ChatCreate, ChatDetailRead, ChatListRead, ChatRead, ChatUpdate
 from app.services import chat_service
 
 router = APIRouter(tags=["Chats"])
 
-@router.get("/", response_model=list[ChatRead])
+
+def chat_actions(request: Request, chat: ChatRead) -> dict[str, ChatAction]:
+    chat_id = str(chat.id)
+    archive_url = request.url_for("archive_chat", chat_id=chat_id).path
+    next_state = "false" if chat.is_archived else "true"
+    return {
+        "unarchive" if chat.is_archived else "archive": ChatAction(
+            href=f"{archive_url}?archived={next_state}", method="PATCH",
+        ),
+        "delete": ChatAction(href=request.url_for("delete_chat", chat_id=chat_id).path, method="DELETE"),
+    }
+
+@router.get(
+    "/", response_model=list[ChatListRead],
+    responses=LINK_PAGINATION_RESPONSE,
+)
 def get_chats(
+    request: Request,
+    response: Response,
     archived: bool = False,
     character_id: Optional[uuid.UUID] = None,
     persona_id: Optional[uuid.UUID] = None,
@@ -22,23 +39,32 @@ def get_chats(
     session: Session = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ):
-    return chat_service.get_chats(session, current_user.id, page, archived, character_id, persona_id)
+    chats = chat_service.get_chats(
+        session, current_user.id, page.with_lookahead(),
+        archived, character_id, persona_id,
+    )
+    items = linked_page(request, response, page, chats)
+    return [chat.model_copy(update={"actions": chat_actions(request, chat)}) for chat in items]
 
 @router.post("/", response_model=ChatRead, status_code=201)
 def create_chat(chat_in: ChatCreate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
     return chat_service.create_chat(session, current_user.id, chat_in)
 
-@router.get("/{chat_id}", response_model=ChatRead)
-def get_chat(chat_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
-    return chat_service.get_chat(session, current_user.id, chat_id)
+@router.get("/{chat_id}", response_model=ChatDetailRead)
+def get_chat(chat_id: uuid.UUID, request: Request, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
+    chat = ChatRead.model_validate(chat_service.get_chat(session, current_user.id, chat_id))
+    return ChatDetailRead(**chat.model_dump(), actions=chat_actions(request, chat))
 
 @router.patch("/{chat_id}", response_model=ChatRead)
 def update_chat(chat_id: uuid.UUID, chat_in: ChatUpdate, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
     return chat_service.update_chat(session, current_user.id, chat_id, chat_in)
 
 @router.patch("/{chat_id}/archive", response_model=ChatRead)
-def archive_chat(chat_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):
-    return chat_service.archive_chat(session, current_user.id, chat_id)
+def archive_chat(
+    chat_id: uuid.UUID, archived: bool | None = None,
+    session: Session = Depends(get_session), current_user: User = Depends(get_current_user),
+):
+    return chat_service.archive_chat(session, current_user.id, chat_id, archived=archived)
 
 @router.delete("/{chat_id}")
 def delete_chat(chat_id: uuid.UUID, session: Session = Depends(get_session), current_user: User = Depends(get_current_user)):

@@ -1,6 +1,8 @@
 from sqlmodel import Session, select, func
+from sqlalchemy import delete
 from sqlalchemy.orm import selectinload
 from app.models.message import Message
+from app.models.message_variant import MessageVariant
 import uuid
 from typing import Optional
 
@@ -18,10 +20,14 @@ def get_messages_by_chat(
     chat_id: uuid.UUID,
     limit: Optional[int] = None,
     before_position: Optional[int] = None,
+    *,
+    from_position: Optional[int] = None,
 ) -> list[Message]:
     stmt = select(Message).options(selectinload(Message.variants)).where(Message.chat_id == chat_id)
     if before_position is not None:
         stmt = stmt.where(Message.position < before_position)
+    if from_position is not None:
+        stmt = stmt.where(Message.position >= from_position)
     if limit is not None:
         # Fetch the N most recent, then reverse to keep chronological order
         stmt = stmt.order_by(Message.position.desc()).limit(limit)
@@ -41,13 +47,16 @@ def update_message(session: Session, message: Message) -> Message:
     return message
 
 def delete_messages_after_position(session: Session, chat_id: uuid.UUID, position: int, *, commit: bool = True) -> None:
-    statement = select(Message).where(Message.chat_id == chat_id, Message.position > position)
-    messages = session.exec(statement).all()
-    for m in messages:
-        session.delete(m)
+    delete_messages_where(session, Message.chat_id == chat_id, Message.position > position)
     if commit:
         session.commit()
 
+def delete_messages_where(session: Session, *conditions) -> None:
+    message_ids = select(Message.id).where(*conditions)
+    session.execute(delete(MessageVariant).where(MessageVariant.message_id.in_(message_ids)))
+    session.execute(delete(Message).where(*conditions))
+
+
 def delete_message(session: Session, message: Message) -> None:
-    session.delete(message)
+    delete_messages_where(session, Message.id == message.id)
     session.commit()

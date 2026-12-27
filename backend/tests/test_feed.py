@@ -122,3 +122,33 @@ def test_el_feed_hace_las_mismas_consultas_con_1_o_con_20_posts(alice):
     for i in range(19):
         _post(character, f"post {i}", minutes=i)
     assert queries_for_feed() == with_one
+
+
+def test_feed_actions_depend_on_the_viewer_and_current_state(alice, bob, make_chat, session):
+    from app.models.chat import Chat
+    from app.models.character import Character, VisibilityEnum
+    from app.models.post import Post
+
+    chat_id = make_chat(alice)
+    chat = session.get(Chat, chat_id)
+    character = session.get(Character, chat.character_id)
+    character.visibility = VisibilityEnum.public
+    post = Post(character_id=character.id, content="Publicación de prueba.")
+    session.add_all([character, post])
+    session.commit()
+    post_id, persona_id = str(post.id), str(chat.persona_id)
+    session.close()
+
+    assert alice.client.get("/api/posts/feed").json()[0]["actions"].keys() == {"like", "delete"}
+    assert bob.client.get("/api/posts/feed").json()[0]["actions"].keys() == {"like"}
+
+    assert alice.client.post(f"/api/chats/{chat_id}/messages", json={"content": "Hola"}).is_success
+    actions = alice.client.get("/api/posts/feed").json()[0]["actions"]
+    assert actions["comment"] == {
+        "href": f"/api/posts/{post_id}/comments", "method": "POST", "chat_id": str(chat_id), "persona_id": persona_id,
+    }
+    assert alice.client.post(actions["like"]["href"]).is_success
+    actions = alice.client.get(f"/api/posts/{post_id}").json()["actions"]
+    assert "like" not in actions
+    assert alice.client.delete(actions["unlike"]["href"]).is_success
+    assert "like" in alice.client.get(f"/api/posts/{post_id}").json()["actions"]

@@ -30,7 +30,11 @@ def author_is_visible(session: Session, user_id: uuid.UUID, author_id: uuid.UUID
     )
 
 
-def ensure_generation_allowed(session: Session, user_id: uuid.UUID) -> None:
+def generation_allowed(session: Session, user_id: uuid.UUID) -> bool:
     control = session.get(ParentalControl, user_id)
-    if control and control.restrict_generation:
+    return not (control and control.restrict_generation)
+
+
+def ensure_generation_allowed(session: Session, user_id: uuid.UUID) -> None:
+    if not generation_allowed(session, user_id):
         raise AppException(403, "PARENTAL_GENERATION_DISABLED", "La generación con IA está desactivada por el control parental.")

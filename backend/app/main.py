@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 import logging
@@ -9,7 +10,14 @@ from app.core.exceptions import AppException
 from app.core.exception_handlers import app_exception_handler
 from app.core.middlewares import LoggingMiddleware, RequestIDMiddleware
 
-app = FastAPI(title="RPHub.ai API")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    from app.services.message_service import interrupt_active_generations
+    await run_in_threadpool(interrupt_active_generations)
+
+
+app = FastAPI(title="RPHub.ai API", lifespan=lifespan)
 
 app.add_exception_handler(AppException, app_exception_handler)
 
@@ -19,6 +27,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Link"],
 )
 app.add_middleware(LoggingMiddleware)
 app.add_middleware(RequestIDMiddleware)

@@ -156,8 +156,18 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const lorebookIds = draftLorebooks?.map(book => book.id);
-    onSubmit({ ...formData, lorebook_ids: character ? lorebookIds : lorebookIds ?? [] }, avatarFile);
+    if (!character) {
+      onSubmit({ ...formData, lorebook_ids: draftLorebooks?.map(book => book.id) ?? [] }, avatarFile);
+      return;
+    }
+    const changes: Record<string, boolean> = {};
+    if (draftLorebooks) {
+      const before = new Set(linkedLorebooks?.map(book => book.id));
+      const after = new Set(draftLorebooks.map(book => book.id));
+      for (const id of before) if (!after.has(id)) changes[id] = false;
+      for (const id of after) if (!before.has(id)) changes[id] = true;
+    }
+    onSubmit({ ...formData, lorebook_links: changes }, avatarFile);
   };
 
   return (
@@ -326,6 +336,8 @@ export function CharacterFormModal({ isOpen, onClose, onSubmit, character, isPen
 
                 <CharacterLorebookPicker
                   key={character?.id ?? 'new-character'}
+                  characterId={character?.id}
+                  initiallyLinked={linkedLorebooks ?? []}
                   selected={selectedLorebooks}
                   onToggle={handleLorebookToggle}
                   userId={currentUserId}

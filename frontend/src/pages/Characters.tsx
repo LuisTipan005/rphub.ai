@@ -9,7 +9,6 @@ import { confirmCharacterDeletion } from '../lib/deletionConfirm';
 import { useCreateChat } from '../hooks/useChats';
 import { useCreatePersona, usePersonas } from '../hooks/usePersonas';
 import { client } from '../lib/api/client';
-import { useAuthStore } from '../store/authStore';
 import { CharacterFormModal } from '../components/CharacterFormModal';
 import { CharacterDetailModal } from '../components/CharacterDetailModal';
 import { Plus, Edit2, Trash2, User, Search, Book, LayoutGrid, List } from 'lucide-react';
@@ -25,7 +24,6 @@ const getImageUrl = (url: string | null | undefined) => {
 };
 
 export default function Characters({ mine = false }: { mine?: boolean }) {
-  const user = useAuthStore(state => state.user);
   const { isMuted } = useMutedWords();
   const [listView, setListView] = useState(false);
   const createChat = useCreateChat();
@@ -85,7 +83,9 @@ export default function Characters({ mine = false }: { mine?: boolean }) {
       setSaveError(message ?? 'No se pudo guardar el personaje.');
     };
     if (editingCharacter) {
-      updateCharacter.mutate({ id: editingCharacter.id, data }, {
+      const action = editingCharacter.actions?.edit;
+      if (!action) return;
+      updateCharacter.mutate({ action, data }, {
         onError: showSaveError,
         onSuccess: (updatedChar) => {
           if (avatarFile) {
@@ -113,7 +113,10 @@ export default function Characters({ mine = false }: { mine?: boolean }) {
     }
   };
 
-  const handleStartChat = async (characterId: string) => {
+  const handleStartChat = async (character: CharacterRead) => {
+    const action = character.actions?.start_chat;
+    if (!action) return;
+    const characterId = character.id;
     setChatError(undefined);
     try {
       const personasRes = await client.get('/personas/');
@@ -139,6 +142,7 @@ export default function Characters({ mine = false }: { mine?: boolean }) {
       }
 
       const newChat = await createChat.mutateAsync({
+        action,
         character_id: characterId,
         persona_id: personaId,
       });
@@ -149,7 +153,10 @@ export default function Characters({ mine = false }: { mine?: boolean }) {
     }
   };
 
-  const handleNewChat = async (characterId: string) => {
+  const handleNewChat = async (character: CharacterRead) => {
+    const action = character.actions?.start_chat;
+    if (!action) return;
+    const characterId = character.id;
     setChatError(undefined);
     try {
       const personasRes = await client.get('/personas/');
@@ -162,6 +169,7 @@ export default function Characters({ mine = false }: { mine?: boolean }) {
       }
 
       const newChat = await createChat.mutateAsync({
+        action,
         character_id: characterId,
         persona_id: personaId,
       });
@@ -351,33 +359,32 @@ export default function Characters({ mine = false }: { mine?: boolean }) {
                   </div>
 
                   {mine && <span className="absolute top-2 left-2 rounded-md bg-base/90 px-2 py-1 text-xs text-white">{VISIBILITY_OPTIONS.find(option => option.value === char.visibility)?.short}</span>}
-                  <div className="p-3 relative z-10 bg-surface border-t border-white/5">
+                  {char.actions?.start_chat && <div className="p-3 relative z-10 bg-surface border-t border-white/5">
                     <button
-                      onClick={(e) => { e.stopPropagation(); handleStartChat(char.id); }}
+                      onClick={(e) => { e.stopPropagation(); handleStartChat(char); }}
                       disabled={createChat.isPending}
                       className="w-full py-2 rounded-[3px] font-body text-sm font-medium border border-white/10 text-foreground bg-tile transition-all duration-300 group-hover:bg-primary group-hover:border-primary group-hover:text-base active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
                     >
                       {createChat.isPending ? 'Conectando...' : 'Iniciar chat'}
                     </button>
-                  </div>
+                  </div>}
 
-                  {/* Acciones de Edición en Hover (Esquina superior derecha) - SOLO PARA DUEÑOS */}
-                  {mine && user?.id === char.user_id && (
+                  {(char.actions?.edit || char.actions?.delete) && (
                     <div className="absolute top-2 right-2 flex flex-col gap-1.5 z-20">
-                      <button
+                      {char.actions?.edit && <button
                         onClick={(e) => { e.stopPropagation(); handleOpenModal(char); }}
                         className="p-1.5 bg-base/80 backdrop-blur-md text-muted hover:text-foreground border border-white/10 rounded-[3px] transition-colors hover:bg-primary/20"
                         title="Editar" aria-label={`Editar ${char.name}`}
                       >
                         <Edit2 size={13} />
-                      </button>
-                      <button
-                        onClick={async (e) => { e.stopPropagation(); if (await confirmCharacterDeletion(char.id, char.name)) deleteCharacter.mutate(char.id); }}
+                      </button>}
+                      {char.actions?.delete && <button
+                        onClick={async (e) => { e.stopPropagation(); const action = char.actions?.delete; if (action && await confirmCharacterDeletion(char.id, char.name)) deleteCharacter.mutate(action); }}
                         className="p-1.5 bg-base/80 backdrop-blur-md text-muted hover:text-danger border border-white/10 rounded-[3px] transition-colors hover:bg-danger/20"
                         title="Eliminar" aria-label={`Eliminar ${char.name}`}
                       >
                         <Trash2 size={13} />
-                      </button>
+                      </button>}
                     </div>
                   )}
                 </div>

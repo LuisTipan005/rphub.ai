@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
-from typing import Optional, List
-from pydantic import BaseModel
+from typing import Literal, Optional, List
+from pydantic import BaseModel, Field
+from app.schemas.lorebook_schema import LorebookAction
 from app.schemas.tag_schema import TagRead
 
 class CharacterCreate(BaseModel):
@@ -17,7 +18,14 @@ class CharacterCreate(BaseModel):
     tag_ids: List[uuid.UUID] = []
     lorebook_ids: List[uuid.UUID] = []
 
+class CharacterAction(BaseModel):
+    href: str
+    method: Literal["PATCH", "DELETE", "POST"]
+
+
 class CharacterRead(BaseModel):
+    lorebook_actions: dict[Literal["link", "unlink"], LorebookAction] = Field(default_factory=dict)
+    actions: dict[Literal["edit", "delete", "start_chat"], CharacterAction] = {}
     id: uuid.UUID
     user_id: uuid.UUID
     name: str
@@ -48,6 +56,7 @@ class CharacterUpdate(BaseModel):
     visibility: Optional[str] = None
     tag_ids: Optional[List[uuid.UUID]] = None
     lorebook_ids: Optional[List[uuid.UUID]] = None
+    lorebook_links: dict[uuid.UUID, bool] | None = None
 
 
 class CharacterDeletionImpact(BaseModel):

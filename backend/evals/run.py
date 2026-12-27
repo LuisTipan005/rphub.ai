@@ -90,7 +90,11 @@ def _llm():
         from app.services import llm_client
     except Exception as e:  # p. ej. falta OPENROUTER_API_KEY en backend/.env
         sys.exit(f"No se pudo preparar el cliente del modelo: {e}\nRevisa OPENROUTER_API_KEY en backend/.env.")
-    return llm_client.generate_character_response
+    def generate(*args):
+        completion = llm_client.generate_character_response(*args)
+        return completion.content, completion.usage.total_tokens if completion.usage else 0
+
+    return generate
 
 
 def run_task(task: Task, model: str, generate) -> dict:

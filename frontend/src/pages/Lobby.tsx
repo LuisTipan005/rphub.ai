@@ -3,6 +3,8 @@ import { isAxiosError } from 'axios';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useScenario } from '../hooks/useScenarios';
 import { useCharacter } from '../hooks/useCharacters';
+import { useChat } from '../hooks/useChats';
+import { ChatAvatar } from '../components/ChatAvatar';
 import { useCreatePersona, usePersonas } from '../hooks/usePersonas';
 import { useMissionRuns, useStartMission } from '../hooks/useMissions';
 import { CharacterSelectModal } from '../components/CharacterSelectModal';
@@ -12,23 +14,31 @@ export default function Lobby() {
   const { scenarioId } = useParams<{ scenarioId: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const backPath = searchParams.get('from') === 'settings' ? '/settings?tab=misiones' : '/scenarios';
+  const backPath = searchParams.get('from') === 'settings' ? '/settings?tab=misiones' : '/missions';
   
   const { scenario, isLoading: isLoadingScenarios } = useScenario(scenarioId ?? '');
-  const { data: personas = [] } = usePersonas();
+  const personasQuery = usePersonas();
+  const personas = personasQuery.data ?? [];
   const startMission = useStartMission();
   const createPersona = useCreatePersona();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedCharId, setSelectedCharId] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
+  const [selectedPersonaId, setSelectedPersonaId] = useState<string | null>(null);
 
   const { data: selectedCharacter } = useCharacter(selectedCharId);
   // ¿Ya hay una partida en curso de esta misión con este personaje? Entonces se retoma.
-  const { items: runningRuns } = useMissionRuns({
+  const { items: runningRuns, isLoading: isCheckingRun } = useMissionRuns({
     scenarioId, characterId: selectedCharId, status: 'in_progress', pageSize: 1, enabled: !!selectedCharId,
   });
-  const hasRunInProgress = runningRuns.length > 0;
+  const currentRun = runningRuns[0];
+  const { data: savedChat } = useChat(currentRun?.chat_id ?? '');
+  const savedPersona = personas.find(persona => persona.id === savedChat?.persona_id);
+  const selectedPersona = selectedPersonaId
+    ? personas.find(persona => persona.id === selectedPersonaId)
+    : (personas.find(persona => persona.is_default) ?? personas[0]);
+  const canStartNewRun = personasQuery.isSuccess && (!!selectedPersona || personas.length === 0);
   const [startError, setStartError] = useState<string | null>(null);
 
   const getImageUrl = (url: string | null | undefined) => {
@@ -38,23 +48,25 @@ export default function Lobby() {
   };
 
   const handleStartMission = async () => {
-    if (!scenario || !selectedCharId) return;
+    if (!scenario || !selectedCharId || isStarting || isCheckingRun) return;
+    if (currentRun) {
+      navigate('/missions/runs/' + currentRun.chat_id);
+      return;
+    }
+    if (!canStartNewRun) return;
     setIsStarting(true);
     setStartError(null);
 
     try {
-      // Sin persona todavía (usuario nuevo): se crea una, como al empezar un chat normal
-      let personaId = (personas.find(p => p.is_default) || personas[0])?.id;
-      if (!personaId) {
-        personaId = (await createPersona.mutateAsync({ name: 'Player', is_default: false })).id;
-      }
+      const personaId = selectedPersona?.id ?? createPersona.data?.id ??
+        (await createPersona.mutateAsync({ name: 'Player', is_default: false })).id;
 
       const { chat } = await startMission.mutateAsync({
         scenario_id: scenario.id,
         character_id: selectedCharId,
         persona_id: personaId,
       });
-      navigate(`/chats/${chat.id}`);
+      navigate(`/missions/runs/${chat.id}`);
     } catch (error) {
       const message = isAxiosError<{ error?: { message?: string } }>(error) ? error.response?.data?.error?.message : undefined;
       setStartError(message ?? 'No se pudo empezar la partida. Inténtalo de nuevo.');
@@ -80,7 +92,7 @@ export default function Lobby() {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-base text-foreground font-body relative overflow-hidden">
+    <div className="relative flex min-h-[calc(100dvh_-_4rem)] flex-col overflow-hidden bg-base font-body text-foreground lg:min-h-dvh">
       {/* Background Effect */}
       <div className="absolute left-0 right-0 top-0 -z-10 m-auto h-[400px] w-[400px] rounded-full bg-primary opacity-10 blur-[120px]"></div>
 
@@ -99,10 +111,10 @@ export default function Lobby() {
       </header>
 
       {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto relative z-10 flex flex-col items-center justify-center p-6">
+      <div className="relative z-10 flex flex-1 flex-col items-center justify-center p-3 sm:p-6">
         
         {/* Scenario Card */}
-        <div className="w-full max-w-2xl bg-surface/90 border border-tile rounded-2xl p-8 backdrop-blur-md shadow-2xl">
+        <div className="w-full max-w-2xl bg-surface/90 border border-tile rounded-2xl p-4 shadow-2xl sm:p-8">
           <div className="text-center mb-8">
             <h1 className="text-3xl font-display text-foreground mb-3">{scenario.name}</h1>
             <div className="inline-flex items-center gap-2 bg-primary/10 border border-primary/30 rounded-full px-4 py-1.5">
@@ -148,16 +160,46 @@ export default function Lobby() {
             <p className="text-xs text-muted text-center max-w-md">
               De este personaje solo se usan su nombre y su personalidad: el mundo y el objetivo los pone la misión.
             </p>
-            {hasRunInProgress && (
-              <p className="text-xs text-primary-hover text-center">
-                Ya tienes una partida en curso con este personaje: la retomarás donde la dejaste.
-              </p>
-            )}
+            <section aria-labelledby="mission-persona-title" className="mt-2 w-full max-w-md rounded-xl border border-success/20 bg-base p-3 sm:p-4">
+              <h3 id="mission-persona-title" className="mb-2 text-sm font-semibold text-white">Tu persona</h3>
+              {isCheckingRun ? (
+                <p role="status" className="text-sm text-muted">Buscando partidas en curso…</p>
+              ) : currentRun ? (
+                <div className="flex items-center gap-3">
+                  {savedPersona && <ChatAvatar name={savedPersona.name} url={savedPersona.avatar_url ?? undefined} isUser />}
+                  <div className="min-w-0">
+                    {savedPersona && <p className="break-words text-sm font-medium text-white">{savedPersona.name}</p>}
+                    <p className="text-sm text-muted">Continuarás con la persona de la partida guardada.</p>
+                  </div>
+                </div>
+              ) : personasQuery.isPending ? (
+                <p role="status" className="text-sm text-muted">Cargando tus personas…</p>
+              ) : personasQuery.isError ? (
+                <div className="space-y-1">
+                  <p role="alert" className="text-sm text-danger">No se pudieron cargar tus personas.</p>
+                  <button type="button" onClick={() => void personasQuery.refetch()} className="text-sm text-success underline">Reintentar</button>
+                </div>
+              ) : personas.length > 0 ? (
+                <div className="flex items-center gap-3">
+                  {selectedPersona && <ChatAvatar name={selectedPersona.name} url={selectedPersona.avatar_url ?? undefined} isUser />}
+                  <select aria-labelledby="mission-persona-title" value={selectedPersona?.id ?? ''} disabled={isStarting}
+                    onChange={event => setSelectedPersonaId(event.target.value)}
+                    className="min-w-0 flex-1 rounded-lg border border-white/15 bg-surface p-2.5 text-sm text-white focus-visible:outline-2 focus-visible:outline-success">
+                    {!selectedPersona && <option value="" disabled>Elige una persona</option>}
+                    {personas.map(persona => (
+                      <option key={persona.id} value={persona.id}>{persona.name}{persona.is_default ? ' (predeterminada)' : ''}</option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <p className="text-sm text-muted">Al empezar, se creará una persona inicial llamada Player.</p>
+              )}
+            </section>
             {startError && <p role="alert" className="text-sm text-danger">{startError}</p>}
           </div>
         </div>
 
-      </main>
+      </div>
 
       {/* Action Footer */}
       <footer className="flex-none p-6 bg-surface/90 border-t border-tile backdrop-blur z-20 flex justify-center">
@@ -172,7 +214,7 @@ export default function Lobby() {
           ) : (
             <button
               onClick={handleStartMission}
-              disabled={isStarting}
+              disabled={isStarting || isCheckingRun || (!currentRun && !canStartNewRun)}
               className="w-full py-4 rounded-xl font-body text-lg font-bold bg-primary border border-primary/50 text-ink hover:bg-primary-hover hover:shadow-glow-primary transition-all active:scale-[0.98] flex items-center justify-center gap-3 disabled:opacity-50 disabled:pointer-events-none"
             >
               {isStarting ? (
@@ -183,7 +225,7 @@ export default function Lobby() {
               ) : (
                 <>
                   <Play size={20} className="fill-current" />
-                  {hasRunInProgress ? 'Continuar partida' : 'Empezar partida'}
+                  {currentRun ? 'Continuar partida' : 'Empezar partida'}
                 </>
               )}
             </button>
@@ -197,6 +239,7 @@ export default function Lobby() {
         onClose={() => setIsModalOpen(false)}
         onSelect={(charId) => {
           setSelectedCharId(charId);
+          setStartError(null);
           setIsModalOpen(false);
         }}
       />

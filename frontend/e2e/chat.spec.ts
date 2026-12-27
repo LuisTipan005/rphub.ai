@@ -234,6 +234,7 @@ test('inicia sesión, recibe el chat por SSE y recupera la respuesta guardada', 
 
   await panel.getByRole('button', { name: 'Contexto', exact: true }).click();
   await expect(panel.getByRole('heading', { name: 'Memorias de la sesión' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Lorebooks', exact: true }).click();
   const activeLorebook = panel.getByRole('checkbox', { name: bookName, exact: true });
   await expect(activeLorebook).toBeChecked();
   await activeLorebook.click();
@@ -280,8 +281,17 @@ test('inicia sesión, recibe el chat por SSE y recupera la respuesta guardada', 
   });
   expect(post.status()).toBe(201);
   const { content } = await post.json();
+  const characterRequests: string[] = [];
+  reopened.on('request', xhr => {
+    const path = new URL(xhr.url()).pathname;
+    if (xhr.method() === 'GET' && path === '/api/characters/' + chat.character_id) characterRequests.push(path);
+  });
   await reopened.goto('/settings?tab=feed');
+  const recentChat = reopened.locator('aside').getByRole('link', { name: /Guía del faro/ });
+  await expect(recentChat).toHaveAttribute('href', chatPath);
+  await expect(recentChat.getByAltText(character)).toBeVisible();
   await expect(reopened.getByText(content, { exact: true })).toBeVisible();
+  expect(characterRequests).toEqual([]);
   await reopened.goto('/feed');
   await expect(reopened.getByText('Todavía no hay publicaciones públicas.', { exact: true })).toBeVisible();
   await expect(reopened.getByText(content, { exact: true })).toHaveCount(0);
@@ -292,6 +302,41 @@ test('inicia sesión, recibe el chat por SSE y recupera la respuesta guardada', 
   expect(changeVisibility.ok()).toBeTruthy();
   await reopened.reload();
   await expect(reopened.getByText(content, { exact: true })).toBeVisible();
+
+  await reopened.goto(chatPath);
+  const reopenedGear = reopened.getByRole('button', { name: 'Configuración del chat', exact: true });
+  const reopenedPanel = reopened.getByRole('complementary', { name: 'Ajustes del chat' });
+  await reopenedGear.click();
+  const unsentDraft = reopened.getByRole('textbox', { name: 'Mensaje', exact: true });
+  await unsentDraft.fill('Un borrador que quiero conservar');
+  let draftConfirmation = '';
+  reopened.once('dialog', async dialog => {
+    draftConfirmation = dialog.message();
+    await dialog.dismiss();
+  });
+  await reopenedPanel.getByRole('button', { name: 'Nuevo chat', exact: true }).click();
+  expect(draftConfirmation).toContain('mensaje sin enviar');
+  await expect(unsentDraft).toHaveValue('Un borrador que quiero conservar');
+  await expect(reopened).toHaveURL(new RegExp(chatPath + '$'));
+  await unsentDraft.clear();
+  const anotherChatResponse = reopened.waitForResponse(response =>
+    response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/chats/');
+  await reopenedPanel.getByRole('button', { name: 'Nuevo chat', exact: true }).click();
+  const anotherChat = await anotherChatResponse;
+  expect(anotherChat.status()).toBe(201);
+  const separate = await anotherChat.json();
+  expect(separate.id).not.toBe(chat.id);
+  expect(separate.persona_id).toBe(chat.persona_id);
+  expect(separate.character_id).toBe(chat.character_id);
+  await expect(reopened).toHaveURL(new RegExp('/chats/' + separate.id + '$'));
+  await expect(reopened.getByText(nextPrompt, { exact: true })).toHaveCount(0);
+
+  await reopenedGear.click();
+  await reopenedPanel.getByRole('button', { name: 'Historial', exact: true }).click();
+  const sessions = reopenedPanel.getByRole('region', { name: 'Sesiones con este personaje' });
+  await expect(sessions.getByRole('listitem')).toHaveCount(2);
+  await sessions.locator('a[href="' + chatPath + '"]').click();
+  await expect(reopened.getByText(nextPrompt, { exact: true })).toBeVisible();
 });
 
 test('separa las creaciones propias de los catálogos públicos', async ({ page, request }) => {

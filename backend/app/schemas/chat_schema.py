@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel
 
 from app.core.llm_models import DEFAULT_CHAT_MODEL
@@ -24,6 +24,7 @@ class ChatRead(BaseModel):
     context_summary: Optional[str] = None
     scenario_id: Optional[uuid.UUID] = None
     current_objective: Optional[str] = None
+    objective_completed: bool = False
     mission_status: Optional[str] = None
     mission_completed_at: Optional[datetime] = None
     created_at: datetime
@@ -31,6 +32,20 @@ class ChatRead(BaseModel):
     
     class Config:
         from_attributes = True
+
+class ChatAction(BaseModel):
+    href: str
+    method: Literal["PATCH", "DELETE"]
+
+
+class ChatDetailRead(ChatRead):
+    actions: dict[Literal["archive", "unarchive", "delete"], ChatAction] = {}
+
+
+class ChatListRead(ChatDetailRead):
+    character_name: str | None = None
+    character_avatar_url: str | None = None
+
 
 class ChatUpdate(BaseModel):
     model: Optional[str] = None

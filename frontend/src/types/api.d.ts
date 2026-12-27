@@ -1204,6 +1204,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/missions/runs/{chat_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run
+         * @description Una de tus partidas, con el nombre de la misión y del personaje.
+         */
+        get: operations["get_run_api_missions_runs__chat_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/missions/runs/{chat_id}/objective/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Objective
+         * @description Registra que el jugador cumplio el objetivo.
+         */
+        post: operations["complete_objective_api_missions_runs__chat_id__objective_complete_post"];
+        /** Clear Objective Completion */
+        delete: operations["clear_objective_completion_api_missions_runs__chat_id__objective_complete_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/missions/runs/{chat_id}/complete": {
         parameters: {
             query?: never;
@@ -1254,17 +1295,26 @@ export interface components {
         };
         /** Body_upload_avatar_api_characters__character_id__avatar_post */
         Body_upload_avatar_api_characters__character_id__avatar_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_avatar_api_personas__persona_id__avatar_post */
         Body_upload_avatar_api_personas__persona_id__avatar_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_avatar_api_users_me_avatar_post */
         Body_upload_avatar_api_users_me_avatar_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** CharacterCreate */
@@ -1314,7 +1364,13 @@ export interface components {
             posts: number;
         };
         /** CharacterRead */
+        CharacterAction: {
+            href: string;
+            method: "PATCH" | "DELETE" | "POST";
+        };
         CharacterRead: {
+            lorebook_actions: Partial<Record<"link" | "unlink", components["schemas"]["LorebookAction"]>>;
+            actions: Partial<Record<"edit" | "delete" | "start_chat", components["schemas"]["CharacterAction"]>>;
             /**
              * Id
              * Format: uuid
@@ -1383,6 +1439,7 @@ export interface components {
             tag_ids?: string[] | null;
             /** Lorebook Ids */
             lorebook_ids?: string[] | null;
+            lorebook_links?: Record<string, boolean> | null;
         };
         /** ChatCreate */
         ChatCreate: {
@@ -1471,6 +1528,72 @@ export interface components {
             /** Is Active */
             is_active: boolean;
         };
+        /** ChatListRead */
+        ChatAction: {
+            href: string;
+            method: "PATCH" | "DELETE";
+        };
+        ChatDetailRead: components["schemas"]["ChatRead"] & {
+            actions: Partial<Record<"archive" | "unarchive" | "delete", components["schemas"]["ChatAction"]>>;
+        };
+        ChatListRead: {
+            actions: components["schemas"]["ChatDetailRead"]["actions"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /**
+             * Persona Id
+             * Format: uuid
+             */
+            persona_id: string;
+            /**
+             * Character Id
+             * Format: uuid
+             */
+            character_id: string;
+            /** Model */
+            model: string;
+            /** Temperature */
+            temperature: number;
+            /** Is Archived */
+            is_archived: boolean;
+            /** Context Summary */
+            context_summary?: string | null;
+            /** Scenario Id */
+            scenario_id?: string | null;
+            /** Current Objective */
+            current_objective?: string | null;
+            /**
+             * Objective Completed
+             * @default false
+             */
+            objective_completed: boolean;
+            /** Mission Status */
+            mission_status?: string | null;
+            /** Mission Completed At */
+            mission_completed_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Character Name */
+            character_name?: string | null;
+            /** Character Avatar Url */
+            character_avatar_url?: string | null;
+        };
         /** ChatRead */
         ChatRead: {
             /**
@@ -1505,6 +1628,11 @@ export interface components {
             scenario_id?: string | null;
             /** Current Objective */
             current_objective?: string | null;
+            /**
+             * Objective Completed
+             * @default false
+             */
+            objective_completed: boolean;
             /** Mission Status */
             mission_status?: string | null;
             /** Mission Completed At */
@@ -1533,6 +1661,7 @@ export interface components {
         };
         /** FeedPostRead */
         FeedPostRead: {
+            actions?: components["schemas"]["PostRead"]["actions"];
             /**
              * Id
              * Format: uuid
@@ -1750,7 +1879,12 @@ export interface components {
             messages?: string[];
         };
         /** LorebookRead */
+        LorebookAction: {
+            href: string;
+            method: "POST" | "PATCH" | "DELETE";
+        };
         LorebookRead: {
+            actions: Partial<Record<"edit" | "delete" | "link" | "unlink", components["schemas"]["LorebookAction"]>>;
             /**
              * Id
              * Format: uuid
@@ -1959,6 +2093,13 @@ export interface components {
          * MissionRunRead
          * @description Una partida, con lo necesario para listarla sin más peticiones.
          */
+        MissionAction: {
+            href: string;
+            method: "POST" | "DELETE";
+        };
+        MissionRunDetail: components["schemas"]["MissionRunRead"] & {
+            actions: Partial<Record<"mark_objective" | "unmark_objective" | "finish", components["schemas"]["MissionAction"]>>;
+        };
         MissionRunRead: {
             /**
              * Chat Id
@@ -1974,6 +2115,8 @@ export interface components {
             scenario_name: string;
             /** Objective */
             objective?: string | null;
+            /** Objective Completed */
+            objective_completed: boolean;
             /**
              * Character Id
              * Format: uuid
@@ -2076,7 +2219,12 @@ export interface components {
             chats: number;
         };
         /** PersonaRead */
+        PersonaAction: {
+            href: string;
+            method: "PATCH" | "DELETE" | "POST";
+        };
         PersonaRead: {
+            actions?: Partial<Record<"edit" | "delete" | "set_default", components["schemas"]["PersonaAction"]>>;
             /**
              * Id
              * Format: uuid
@@ -2197,7 +2345,14 @@ export interface components {
             chat_id: string;
         };
         /** PostRead */
+        PostAction: {
+            href: string;
+            method: "POST" | "DELETE";
+            chat_id?: string | null;
+            persona_id?: string | null;
+        };
         PostRead: {
+            actions?: Partial<Record<"like" | "unlike" | "comment" | "delete", components["schemas"]["PostAction"]>>;
             /**
              * Id
              * Format: uuid
@@ -2518,10 +2673,31 @@ export interface components {
             /** Username */
             username?: string | null;
         };
+        /** LLMUsageRead */
+        LLMUsageRead: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "chat" | "swipe" | "summary" | "feed_post" | "feed_comment";
+            /** Calls */
+            calls: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Total Tokens */
+            total_tokens: number;
+        };
         /** UserUsageRead */
         UserUsageRead: {
             /** Total Tokens Used */
             total_tokens_used: number;
+            /**
+             * By Kind
+             * @default []
+             */
+            by_kind: components["schemas"]["LLMUsageRead"][];
         };
         /** ValidationError */
         ValidationError: {
@@ -2531,10 +2707,6 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
         };
         /**
          * VisibilityEnum
@@ -4367,7 +4539,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChatRead"][];
+                    "application/json": components["schemas"]["ChatListRead"][];
                 };
             };
             /** @description Validation Error */
@@ -5745,6 +5917,7 @@ export interface operations {
                 status?: ("in_progress" | "completed") | null;
                 scenario_id?: string | null;
                 character_id?: string | null;
+                objective_completed?: boolean | null;
                 /** @description Elementos por página */
                 limit?: number;
                 /** @description Elementos a saltar */
@@ -5796,6 +5969,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MissionRunStart"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_api_missions_runs__chat_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissionRunRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_objective_api_missions_runs__chat_id__objective_complete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_objective_completion_api_missions_runs__chat_id__objective_complete_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatRead"];
                 };
             };
             /** @description Validation Error */

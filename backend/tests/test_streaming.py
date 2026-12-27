@@ -118,6 +118,9 @@ def test_swipe_creates_new_active_variant(alice, make_chat, session):
         select(MessageVariant).where(MessageVariant.message_id == uuid.UUID(first["id"])).order_by(MessageVariant.swipe_index)
     ).all()
     assert [v.is_active for v in variants] == [False, True]
+    usage = alice.client.get("/api/users/me/usage").json()
+    assert usage["total_tokens_used"] == 84
+    assert [(item["kind"], item["total_tokens"]) for item in usage["by_kind"]] == [("chat", 42), ("swipe", 42)]
 
 
 def test_swipe_on_user_message_is_rejected(alice, make_chat):
@@ -149,9 +152,9 @@ def test_disconnect_keeps_generating_and_holds_per_user_and_global_slots(alice, 
     original_run = message_service._run_generation
 
     def gated_stream(*args):
-        yield "Hola ", 0
+        yield "Hola ", None
         assert release.wait(5)
-        yield "mundo", 0
+        yield "mundo", None
 
     def tracked_run(*args):
         try:
@@ -193,6 +196,75 @@ def test_disconnect_keeps_generating_and_holds_per_user_and_global_slots(alice, 
     assert bob.client.post(f"/api/chats/{other_user_chat}/messages", json={"content": "otro"}).status_code == 200
 
 
+def test_checkpoint_saves_buffer_during_provider_pause(alice, make_chat, session, monkeypatch):
+    release = Event()
+    checkpointed = Event()
+    original_update = message_service._update_generation
+
+    def paused_stream(*args):
+        yield "Hola ", None
+        yield "mundo", None
+        assert release.wait(5)
+        yield "!", None
+
+    def observe_update(variant_id, **values):
+        saved = original_update(variant_id, **values)
+        if saved and values.get("content") == "Hola mundo":
+            checkpointed.set()
+        return saved
+
+    monkeypatch.setattr(message_service, "CHECKPOINT_INTERVAL", 0.01)
+    monkeypatch.setattr(message_service, "_update_generation", observe_update)
+    monkeypatch.setattr(message_service, "generate_character_response_stream", paused_stream)
+    chat_id = make_chat(alice)
+    job = message_service.prepare_send_message(session, alice.id, chat_id, MessageCreate(content="hola"))
+    session.close()
+    stream = message_service.stream_generation(job)
+    try:
+        next(stream)  # user_msg
+        assert "Hola " in next(stream)
+        assert "mundo" in next(stream)
+        assert checkpointed.wait(5)
+        saved = _variant(session, job.variant_id)
+        assert saved.content == "Hola mundo"
+        assert saved.status.value == "pending"
+        session.close()
+    finally:
+        release.set()
+        list(stream)
+
+    assert _variant(session, job.variant_id).content == "Hola mundo!"
+
+
+def test_shutdown_saves_buffer_before_next_checkpoint(alice, make_chat, session, monkeypatch):
+    release = Event()
+
+    def paused_stream(*args):
+        yield "Hola ", None
+        yield "mundo", None
+        assert release.wait(5)
+        yield " Este fragmento llega después del apagado", None
+
+    monkeypatch.setattr(message_service, "CHECKPOINT_INTERVAL", 60)
+    monkeypatch.setattr(message_service, "generate_character_response_stream", paused_stream)
+    chat_id = make_chat(alice)
+    job = message_service.prepare_send_message(session, alice.id, chat_id, MessageCreate(content="hola"))
+    session.close()
+    stream = message_service.stream_generation(job)
+    try:
+        next(stream)  # user_msg
+        assert "Hola " in next(stream)
+        assert "mundo" in next(stream)
+        message_service.interrupt_active_generations()
+    finally:
+        release.set()
+        assert list(stream) == []
+
+    saved = _variant(session, job.variant_id)
+    assert saved.status.value == "failed"
+    assert saved.content == "Hola mundo"
+
+
 def test_expired_generation_recovers_checkpoint_and_retries_same_message(alice, make_chat, session):
     chat_id = make_chat(alice)
     job = message_service.prepare_send_message(session, alice.id, chat_id, MessageCreate(content="hola"))
@@ -217,3 +289,21 @@ def test_expired_generation_recovers_checkpoint_and_retries_same_message(alice, 
     assert len(messages) == 2
     assert messages[0]["variants"][0]["content"] == "hola"
     assert [variant["status"] for variant in messages[1]["variants"]] == ["failed", "completed"]
+
+
+def test_variants_always_come_in_swipe_order_even_after_one_is_updated(alice, make_chat, session):
+    chat_id = make_chat(alice)
+    events = sse_events(alice.client.post(f"/api/chats/{chat_id}/messages", json={"content": "hola"}))
+    message_id = events[-1]["message"]["id"]
+    for _ in range(2):
+        assert alice.client.post(f"/api/chats/{chat_id}/messages/{message_id}/swipe").status_code == 200
+
+    # Actualizar la primera variante la cambia de sitio en disco (en PostgreSQL pasa al final)
+    first = session.exec(select(MessageVariant).where(
+        MessageVariant.message_id == uuid.UUID(message_id), MessageVariant.swipe_index == 0)).one()
+    first.content = "Editada"
+    session.commit()
+
+    for _ in range(3):
+        reply = alice.client.get(f"/api/chats/{chat_id}/messages").json()[1]
+        assert [variant["swipe_index"] for variant in reply["variants"]] == [0, 1, 2]

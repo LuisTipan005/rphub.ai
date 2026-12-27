@@ -24,7 +24,9 @@ function errorText(error: unknown) {
 
 async function refreshCommunity(queryClient: ReturnType<typeof useQueryClient>) {
   const buckets = new Set(['characters', 'lorebooks', 'scenarios', 'scenario', 'posts', 'post_comments']);
-  await queryClient.resetQueries({ predicate: query => buckets.has(String(query.queryKey[0])) });
+  await queryClient.resetQueries({
+    predicate: ({ queryKey }) => buckets.has(String(queryKey[0])) || (queryKey[0] === 'chats' && queryKey[1] === 'list'),
+  });
 }
 
 type BlockedAccount = { id: string; username: string };

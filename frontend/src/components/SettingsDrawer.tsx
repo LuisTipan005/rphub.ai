@@ -264,6 +264,14 @@ function PreferencesForm({ initial, onlyNotifications }: { initial: UserSettings
   );
 }
 
+const usageLabels = {
+  chat: 'Mensajes del chat',
+  swipe: 'Regeneraciones',
+  summary: 'Resúmenes',
+  feed_post: 'Publicaciones',
+  feed_comment: 'Respuestas del feed',
+};
+
 function Advanced() {
   const usage = useUsage();
   return (
@@ -274,6 +282,16 @@ function Advanced() {
         <span>Tokens usados</span>
         <span>{usage.isError ? 'No disponible' : usage.data?.total_tokens_used.toLocaleString('es') ?? 'Cargando…'}</span>
       </div>
+      {!!usage.data?.by_kind?.length && (
+        <dl className="space-y-2 text-sm text-muted">
+          {usage.data.by_kind.map(item => (
+            <div key={item.kind} className="flex flex-wrap justify-between gap-x-3">
+              <dt>{usageLabels[item.kind]}</dt>
+              <dd>{item.input_tokens.toLocaleString('es')} de entrada · {item.output_tokens.toLocaleString('es')} de salida</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </section>
   );
 }

@@ -31,5 +31,7 @@ class Message(SQLModel, table=True):
     chat: Optional["Chat"] = Relationship(back_populates="messages")
     variants: List["MessageVariant"] = Relationship(
         back_populates="message",
-        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+        # Las variantes siempre en el orden de los deslizamientos. Sin ORDER BY, PostgreSQL no
+        # garantiza ningún orden y la interfaz podría mostrarlas en otra posición entre peticiones.
+        sa_relationship_kwargs={"cascade": "all, delete-orphan", "order_by": "MessageVariant.swipe_index"}
     )

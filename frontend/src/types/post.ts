@@ -1,4 +1,7 @@
+import type { components } from "./api";
+
 export interface PostRead {
+  actions?: components["schemas"]["PostRead"]["actions"];
   id: string;
   character_id: string;
   post_type: 'status_update' | 'chronicle';

@@ -84,3 +84,27 @@ describe('usePaginatedList', () => {
     expect(get).not.toHaveBeenCalled();
   });
 });
+
+it('follows the chat Link target and stops on a full page without rel=next', async () => {
+  const collection = client.getUri({ url: '/chats/' });
+  const first = { url: '/chats/', params: { limit: 1, offset: 0 } };
+  const linked = new URL('?offset=7&limit=1&archived=true', new URL(collection, window.location.href)).href;
+  const get = vi.spyOn(client, 'get')
+    .mockResolvedValueOnce({
+      data: items(0, 1), config: first,
+      headers: { link: '<?offset=7&limit=1&archived=true>; rel="next"' },
+    })
+    .mockResolvedValueOnce({
+      data: items(7, 8), config: { url: linked },
+      headers: { link: '<?offset=0&limit=1&archived=true>; rel="prev"' },
+    });
+  const { result } = renderHook(
+    () => usePaginatedList<Item>(['chats'], '/chats/', {}, { pageSize: 1, followLinks: true }),
+    { wrapper: withQueryClient() },
+  );
+  await waitFor(() => expect(result.current.hasMore).toBe(true));
+  act(() => result.current.loadMore());
+  await waitFor(() => expect(result.current.items).toEqual([...items(0, 1), ...items(7, 8)]));
+  expect(get).toHaveBeenLastCalledWith(linked);
+  expect(result.current.hasMore).toBe(false);
+});

@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass
 import httpx
 from openai import APITimeoutError, OpenAI
 from pathlib import Path
@@ -6,7 +7,29 @@ from app.config import OPENROUTER_API_KEY, LLM_DEBUG_LOG
 from app.core.exceptions import LLMTimeoutException, LLMProviderException
 from app.core.llm_models import AVAILABLE_MODELS, DEFAULT_CHAT_MODEL, FALLBACK_MODEL
 
+from app.core.llm_budget import CHAT_OUTPUT_TOKENS, SUMMARY_OUTPUT_TOKENS
+
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class TokenUsage:
+    input_tokens: int
+    output_tokens: int
+    total_tokens: int
+
+    @classmethod
+    def from_provider(cls, usage) -> "TokenUsage | None":
+        if usage is None:
+            return None
+        return cls(usage.prompt_tokens, usage.completion_tokens, usage.total_tokens)
+
+
+@dataclass(frozen=True)
+class Completion:
+    content: str | None
+    finish_reason: str
+    usage: TokenUsage | None = None
 
 # Los errores se convierten en LLMTimeoutException / LLMProviderException, que llevan
 # mensajes genéricos para el usuario. El detalle del proveedor queda en la causa
@@ -45,25 +68,25 @@ def _is_retryable_error(e: Exception) -> bool:
 
 
 def generate_character_response(
-    model: str, system_prompt: str, messages: list[dict], temperature: float
-) -> tuple[str | None, int]:
+    model: str, system_prompt: str, messages: list[dict], temperature: float,
+    *, max_output_tokens: int = SUMMARY_OUTPUT_TOKENS,
+) -> Completion:
     model = _sanitize_model(model)
 
-    def _call(m: str) -> tuple[str | None, int]:
+    def _call(m: str) -> Completion:
         kwargs = _build_kwargs(m)
         response = client.chat.completions.create(
             model=m,
             temperature=temperature,
-            max_tokens=600,
+            max_tokens=max_output_tokens,
             messages=[
                 {"role": "system", "content": system_prompt},
                 *messages,
             ],
             **kwargs,
         )
-        content = response.choices[0].message.content
-        tokens_used = response.usage.total_tokens if response.usage else 0
-        return content, tokens_used
+        choice = response.choices[0]
+        return Completion(choice.message.content, choice.finish_reason, TokenUsage.from_provider(response.usage))
 
     try:
         return _call(model)
@@ -91,7 +114,7 @@ def generate_character_response_stream(
         return client.chat.completions.create(
             model=m,
             temperature=temperature,
-            max_tokens=700,
+            max_tokens=CHAT_OUTPUT_TOKENS,
             messages=[
                 {"role": "system", "content": system_prompt},
                 *messages,
@@ -127,10 +150,10 @@ def generate_character_response_stream(
                 if not first_chunk_logged:
                     logger.info(f"[LLM] time to first chunk: {time.monotonic() - start:.2f}s")
                     first_chunk_logged = True
-                yield (piece, 0)
+                yield (piece, None)
             if getattr(chunk, "usage", None) is not None:
                 logger.info(f"[LLM] total stream time: {time.monotonic() - start:.2f}s, tokens={chunk.usage.total_tokens}")
-                yield ("", chunk.usage.total_tokens)
+                yield ("", TokenUsage.from_provider(chunk.usage))
     except _TIMEOUT_ERRORS as e:
         raise LLMTimeoutException() from e
     except Exception as e:

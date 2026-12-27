@@ -38,16 +38,18 @@ file_utils.UPLOAD_DIR = Path(uploads.name)
 
 from app.main import app
 from app.services import message_service, post_service
+from app.services.llm_client import Completion, TokenUsage
 
 release_stream = Event()
 
 
 def stream_response(*args):
     release_stream.clear()
-    yield "La luz del faro gira.", 0
+    yield "La luz del faro gira.", None
     if not release_stream.wait(timeout=25):
         raise TimeoutError("The browser did not release the stream")
-    yield " Las olas golpean las rocas.", 10
+    yield " Las olas golpean las rocas.", None
+    yield "", TokenUsage(7, 3, 10)
 
 
 @app.post("/__e2e__/release-stream", status_code=204, include_in_schema=False)
@@ -56,7 +58,9 @@ def release_response():
 
 
 message_service.generate_character_response_stream = stream_response
-post_service.generate_character_response = lambda **kwargs: ("La guardia cambia al anochecer.", 1)
+post_service.generate_character_response = lambda **kwargs: Completion(
+    "La guardia cambia al anochecer.", "stop", TokenUsage(7, 3, 10),
+)
 
 if __name__ == "__main__":
     uvicorn.run(app, host="127.0.0.1", port=58000)

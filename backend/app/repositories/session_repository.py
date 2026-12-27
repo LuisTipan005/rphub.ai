@@ -51,13 +51,13 @@ def revoke_session(session: Session, user_session: UserSession) -> UserSession:
     session.refresh(user_session)
     return user_session
 
-def revoke_all_sessions(session: Session, user_id: uuid.UUID) -> None:
-    statement = select(UserSession).where(
-        UserSession.user_id == user_id,
-        UserSession.is_revoked == False
+def revoke_all_sessions(
+    session: Session, user_id: uuid.UUID, *, except_session_id: uuid.UUID | None = None,
+) -> None:
+    statement = update(UserSession).where(
+        UserSession.user_id == user_id, UserSession.is_revoked.is_(False),
     )
-    sessions = session.exec(statement).all()
-    for s in sessions:
-        s.is_revoked = True
-        session.add(s)
+    if except_session_id is not None:
+        statement = statement.where(UserSession.id != except_session_id)
+    session.execute(statement.values(is_revoked=True))
     session.commit()

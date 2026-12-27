@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Plus, Edit2, Trash2, Map, Play, CheckCircle2, Users } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Plus, Edit2, Trash2, Map, Play, CheckCircle2, Target, Users } from 'lucide-react';
 import { useMutedWords } from '../hooks/useMutedWords';
 import { useScenarios } from '../hooks/useScenarios';
 import { useMissionRuns, type MissionRun, type MissionStatus } from '../hooks/useMissions';
@@ -33,7 +33,7 @@ function RunCard({ run }: { run: MissionRun }) {
   const completed = run.status === 'completed';
   return (
     <Link
-      to={`/chats/${run.chat_id}`}
+      to={`/missions/runs/${run.chat_id}`}
       className="group flex items-start gap-4 rounded-xl border border-white/5 bg-surface p-4 transition-colors hover:border-primary/30"
     >
       <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-white/10 bg-tile">
@@ -47,6 +47,11 @@ function RunCard({ run }: { run: MissionRun }) {
         <p className="truncate font-display text-lg text-foreground group-hover:text-primary-hover">{run.scenario_name}</p>
         <p className="text-xs text-muted">con {run.character_name}</p>
         {run.objective && <p className="mt-2 line-clamp-2 text-sm text-foreground/70">{run.objective}</p>}
+        {run.objective_completed && (
+          <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-success/20 bg-success/10 px-2 py-1 text-xs font-medium text-success">
+            <Target size={13} className="shrink-0" aria-hidden="true" /> Objetivo cumplido
+          </span>
+        )}
       </div>
       <div className="shrink-0 text-right text-xs text-muted">
         {completed ? (
@@ -114,7 +119,10 @@ export default function Scenarios({ mine = false }: { mine?: boolean }) {
         >
           <Plus size={16} aria-hidden="true" />
           <span>Crear Misión</span>
-        </button> : <Link to="/settings?tab=misiones" className="rounded-lg border border-white/10 px-4 py-2 text-sm hover:border-primary/60">Mis misiones</Link>}
+        </button> : <div className="flex flex-wrap gap-2">
+          <Link to="/missions/runs" className="rounded-lg border border-white/10 px-4 py-2 text-sm hover:border-primary/60">Mis partidas</Link>
+          <Link to="/settings?tab=misiones" className="rounded-lg border border-white/10 px-4 py-2 text-sm hover:border-primary/60">Mis misiones</Link>
+        </div>}
       </header>
 
       {/* Misiones disponibles */}
@@ -184,7 +192,7 @@ export default function Scenarios({ mine = false }: { mine?: boolean }) {
                       {!isOwner && <span className="inline-flex items-center gap-1 normal-case tracking-normal"><Users size={12} aria-hidden="true" /> otro autor</span>}
                     </span>
                     <Link
-                      to={`/scenarios/${scenario.id}/lobby${mine ? '?from=settings' : ''}`}
+                      to={`/missions/${scenario.id}/lobby${mine ? '?from=settings' : ''}`}
                       className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-primary-hover"
                     >
                       <Play size={14} className="fill-current" aria-hidden="true" />
@@ -211,13 +219,31 @@ export default function Scenarios({ mine = false }: { mine?: boolean }) {
 }
 
 export function MissionRuns() {
-  const [runsTab, setRunsTab] = useState<MissionStatus>('in_progress');
-  const runs = useMissionRuns({ status: runsTab });
+  const [searchParams, setSearchParams] = useSearchParams();
+  const runsTab: MissionStatus = searchParams.get('estado') === 'completadas' ? 'completed' : 'in_progress';
+  const setRunsTab = (status: MissionStatus) => {
+    const next = new URLSearchParams(searchParams);
+    if (status === 'completed') next.set('estado', 'completadas');
+    else next.delete('estado');
+    setSearchParams(next, { replace: true });
+  };
+  const objectiveParam = searchParams.get('objetivo');
+  const objectiveFilter = objectiveParam === 'cumplido' || objectiveParam === 'pendiente' ? objectiveParam : '';
+  const setObjectiveFilter = (value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set('objetivo', value);
+    else next.delete('objetivo');
+    setSearchParams(next, { replace: true });
+  };
+  const runs = useMissionRuns({
+    status: runsTab,
+    objectiveCompleted: objectiveFilter ? objectiveFilter === 'cumplido' : undefined,
+  });
 
   return (
     <section aria-labelledby="runs-title" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="runs-title" className="font-display text-xl text-foreground">Tus partidas</h2>
+        <h2 id="runs-title" className="font-display text-xl text-foreground">Mis partidas</h2>
         <div role="tablist" aria-label="Estado de las partidas" className="flex gap-1 rounded-md border border-white/10 bg-surface p-1">
           {RUN_TABS.map(tab => (
             <button
@@ -236,11 +262,23 @@ export function MissionRuns() {
         </div>
       </div>
 
+      <label className="flex flex-wrap items-center gap-2 text-sm text-foreground">
+        <span>Estado del objetivo</span>
+        <select value={objectiveFilter} onChange={event => setObjectiveFilter(event.target.value)}
+          className="rounded-lg border border-white/15 bg-surface px-3 py-2 text-white focus-visible:outline-2 focus-visible:outline-success">
+          <option value="">Todos</option>
+          <option value="cumplido">Cumplido</option>
+          <option value="pendiente">Pendiente</option>
+        </select>
+      </label>
+
       {runs.isLoading ? (
         <p className="text-sm text-muted">Cargando partidas…</p>
+      ) : runs.isError ? (
+        <p role="alert" className="text-sm text-danger">No se pudieron cargar las partidas.</p>
       ) : runs.items.length === 0 ? (
         <p className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-muted">
-          {RUN_TABS.find(t => t.value === runsTab)?.empty}
+          {objectiveFilter ? 'No hay partidas con ese estado del objetivo en esta pestaña.' : RUN_TABS.find(t => t.value === runsTab)?.empty}
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -249,5 +287,16 @@ export function MissionRuns() {
       )}
       <LoadMoreButton hasMore={runs.hasMore} isLoading={runs.isLoadingMore} onClick={runs.loadMore} />
     </section>
+  );
+}
+
+export function MissionLibrary() {
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 p-6 md:p-8">
+      <Link to="/missions" className="inline-flex rounded-lg border border-success/20 px-3 py-2 text-sm text-foreground hover:bg-success/10">
+        Volver al catálogo de misiones
+      </Link>
+      <MissionRuns />
+    </div>
   );
 }

@@ -132,7 +132,7 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
               />
             </div>
 
-            <div className="flex items-center space-x-3 pt-2">
+            {!persona && <div className="flex items-center space-x-3 pt-2">
               <input
                 type="checkbox"
                 id="is_default"
@@ -144,7 +144,7 @@ export function PersonaFormModal({ isOpen, onClose, onSubmit, persona, isPending
               <label htmlFor="is_default" className="text-sm font-body text-foreground cursor-pointer select-none">
                 Usar como Persona por defecto
               </label>
-            </div>
+            </div>}
           </form>
         </div>
 

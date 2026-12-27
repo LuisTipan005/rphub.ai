@@ -73,6 +73,7 @@ from app.models.lorebook_entry import LorebookEntry  # noqa: E402
 from app.models.persona import Persona  # noqa: E402
 from app.models.scenario import Scenario  # noqa: E402
 from app.services import message_service  # noqa: E402
+from app.services.llm_client import TokenUsage  # noqa: E402
 
 PASSWORD = "contraseña-segura-123"
 
@@ -226,10 +227,10 @@ class FakeLLM:
         self.system_prompts.append(system_prompt)
         self.db_connections_during_stream.append(engine.pool.checkedout())
         for i, chunk in enumerate(self.chunks):
-            yield (chunk, 0)
+            yield (chunk, None)
             if self.fail_after_first_chunk and i == 0:
                 raise Exception("API Error: 503 overloaded")
-        yield ("", self.tokens)
+        yield ("", TokenUsage(self.tokens - 2, 2, self.tokens))
 
 
 @pytest.fixture(autouse=True)

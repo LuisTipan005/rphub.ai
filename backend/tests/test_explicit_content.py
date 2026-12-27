@@ -103,7 +103,8 @@ def post_prompts(monkeypatch):
 
     def fake(model, system_prompt, messages, temperature):
         seen.append(system_prompt)
-        return "Una publicación de prueba.", 5
+        from app.services.llm_client import Completion, TokenUsage
+        return Completion("Una publicación de prueba.", "stop", TokenUsage(3, 2, 5))
 
     monkeypatch.setattr(post_service, "generate_character_response", fake)
     return seen
@@ -125,6 +126,11 @@ def test_los_posts_siguen_la_preferencia(alice, make_chat, post_prompts, allowed
 
     assert resp.status_code == 201, resp.text
     assert (MARK in post_prompts[-1]) is expect_limit
+    usage = alice.client.get("/api/users/me/usage").json()
+    assert usage["total_tokens_used"] == 47
+    assert usage["by_kind"][-1] == {
+        "kind": "feed_post", "calls": 1, "input_tokens": 3, "output_tokens": 2, "total_tokens": 5,
+    }
 
 
 @pytest.mark.parametrize("allowed, expect_limit", [(False, True), (True, False)])
@@ -142,3 +148,8 @@ def test_los_comentarios_siguen_la_preferencia(alice, make_chat, post_prompts, a
 
     assert resp.status_code == 201, resp.text
     assert (MARK in post_prompts[-1]) is expect_limit
+    usage = alice.client.get("/api/users/me/usage").json()
+    assert usage["total_tokens_used"] == 47
+    assert usage["by_kind"][-1] == {
+        "kind": "feed_comment", "calls": 1, "input_tokens": 3, "output_tokens": 2, "total_tokens": 5,
+    }

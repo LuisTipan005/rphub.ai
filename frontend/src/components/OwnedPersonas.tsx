@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Edit2, Plus, Trash2, UserRound } from 'lucide-react';
+import { Edit2, Plus, Star, Trash2, UserRound } from 'lucide-react';
 import { useCreatePersona, useDeletePersona, usePersonas, useUpdatePersona, useUploadPersonaAvatar } from '../hooks/usePersonas';
 import { confirmPersonaDeletion } from '../lib/deletionConfirm';
 import { lorebookImageUrl } from '../lib/lorebookImageUrl';
@@ -21,7 +21,13 @@ export function OwnedPersonas() {
     setError('');
     let saved: PersonaRead;
     try {
-      saved = editing ? await update.mutateAsync({ id: editing.id, data }) : await create.mutateAsync(data);
+      if (editing) {
+        const action = editing.actions?.edit;
+        if (!action) return;
+        saved = await update.mutateAsync({ action, data: { name: data.name, description: data.description } });
+      } else {
+        saved = await create.mutateAsync(data);
+      }
     } catch {
       setError('No se pudo guardar la persona.');
       return;
@@ -65,18 +71,31 @@ export function OwnedPersonas() {
                 {persona.description && <p className="mt-1 line-clamp-2 text-sm text-muted [overflow-wrap:anywhere]">{persona.description}</p>}
               </div>
               <div className="flex shrink-0">
-                <button type="button" aria-label={`Editar ${persona.name}`} onClick={() => { setError(''); setEditing(persona); }} className="rounded-lg p-2 text-muted hover:bg-white/5 hover:text-foreground">
-                  <Edit2 size={16} aria-hidden="true" />
-                </button>
-                <button type="button" aria-label={`Eliminar ${persona.name}`} disabled={remove.isPending} className="rounded-lg p-2 text-muted hover:bg-danger/10 hover:text-danger"
-                  onClick={async () => {
-                    if (await confirmPersonaDeletion(persona.id, persona.name)) {
+                {persona.actions?.set_default && <button type="button" title="Marcar como predeterminada"
+                  aria-label={`Marcar ${persona.name} como predeterminada`} disabled={saving}
+                  className="rounded-lg p-2 text-muted hover:bg-white/5 hover:text-primary disabled:opacity-50"
+                  onClick={() => {
+                    const action = persona.actions?.set_default;
+                    if (action) {
                       setError('');
-                      remove.mutate(persona.id, { onError: () => setError('No se pudo eliminar la persona.') });
+                      update.mutate({ action }, { onError: () => setError('No se pudo marcar la persona como predeterminada.') });
+                    }
+                  }}>
+                  <Star size={16} aria-hidden="true" />
+                </button>}
+                {persona.actions?.edit && <button type="button" aria-label={`Editar ${persona.name}`} onClick={() => { setError(''); setEditing(persona); }} className="rounded-lg p-2 text-muted hover:bg-white/5 hover:text-foreground">
+                  <Edit2 size={16} aria-hidden="true" />
+                </button>}
+                {persona.actions?.delete && <button type="button" aria-label={`Eliminar ${persona.name}`} disabled={remove.isPending} className="rounded-lg p-2 text-muted hover:bg-danger/10 hover:text-danger"
+                  onClick={async () => {
+                    const action = persona.actions?.delete;
+                    if (action && await confirmPersonaDeletion(persona.id, persona.name)) {
+                      setError('');
+                      remove.mutate(action, { onError: () => setError('No se pudo eliminar la persona.') });
                     }
                   }}>
                   <Trash2 size={16} aria-hidden="true" />
-                </button>
+                </button>}
               </div>
             </li>
           );

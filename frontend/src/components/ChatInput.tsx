@@ -1,17 +1,28 @@
-import { ArrowUp } from 'lucide-react';
+import { useImperativeHandle, useState, type Ref } from 'react';
+import { ArrowUp, Feather } from 'lucide-react';
+
+export interface ChatInputHandle {
+  hasDraft: () => boolean;
+  clear: () => void;
+}
 
 interface ChatInputProps {
   onSend: (text: string) => void;
-  value: string;
-  onChange: (text: string) => void;
+  ref: Ref<ChatInputHandle>;
   isStreaming: boolean;
+  mission?: boolean;
 }
 
-export function ChatInput({ onSend, isStreaming, value, onChange }: ChatInputProps) {
-  const canSend = !!value.trim() && !isStreaming;
+export function ChatInput({ onSend, isStreaming, ref, mission = false }: ChatInputProps) {
+  const [value, setValue] = useState('');
+  const hasDraft = !!value.trim();
+  const canSend = hasDraft && !isStreaming;
+
+  useImperativeHandle(ref, () => ({ hasDraft: () => hasDraft, clear: () => setValue('') }), [hasDraft]);
 
   return (
-    <div className="shrink-0 border-t border-white/6 bg-base px-3 pt-2.5 pb-3 sm:px-6">
+    <div className={'shrink-0 border-t px-3 pt-2.5 pb-3 sm:px-6 ' +
+      (mission ? 'border-success/15 bg-[#101815]' : 'border-white/6 bg-base')}>
       <form
         aria-label="Enviar un mensaje"
         onSubmit={event => {
@@ -22,7 +33,7 @@ export function ChatInput({ onSend, isStreaming, value, onChange }: ChatInputPro
       >
         <textarea
           value={value}
-          onChange={event => onChange(event.target.value)}
+          onChange={event => setValue(event.target.value)}
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
@@ -31,7 +42,7 @@ export function ChatInput({ onSend, isStreaming, value, onChange }: ChatInputPro
           }}
           disabled={isStreaming}
           aria-label="Mensaje"
-          placeholder="Escribe tu mensaje..."
+          placeholder={mission ? '¿Qué haces en la misión?' : 'Escribe tu mensaje...'}
           className="min-h-10 max-h-[min(10rem,25dvh)] min-w-0 flex-1 field-sizing-content resize-none overflow-y-auto overscroll-y-contain bg-transparent px-2.5 py-2.5 font-body text-[16px] leading-5 text-white placeholder:text-muted outline-none custom-scrollbar"
           rows={1}
         />
@@ -41,7 +52,7 @@ export function ChatInput({ onSend, isStreaming, value, onChange }: ChatInputPro
           disabled={!canSend}
           className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary text-ink transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:bg-raised disabled:text-muted"
         >
-          <ArrowUp size={20} aria-hidden="true" />
+          {mission ? <Feather size={18} aria-hidden="true" /> : <ArrowUp size={20} aria-hidden="true" />}
         </button>
       </form>
       <div className="mx-auto mt-2 flex max-w-3xl flex-wrap justify-center gap-x-4 gap-y-1 px-1 text-center text-[11px] leading-4 text-muted sm:justify-between">

@@ -1,3 +1,4 @@
+from sqlalchemy import update
 from sqlmodel import Session, select
 from app.models.message_variant import MessageVariant
 import uuid
@@ -15,15 +16,16 @@ def get_variants_by_message(session: Session, message_id: uuid.UUID) -> list[Mes
     return list(session.exec(statement).all())
 
 def deactivate_all_variants(session: Session, message_id: uuid.UUID, *, commit: bool = True) -> None:
-    variants = get_variants_by_message(session, message_id)
-    for v in variants:
-        v.is_active = False
-        session.add(v)
+    session.execute(
+        update(MessageVariant)
+        .where(MessageVariant.message_id == message_id, MessageVariant.is_active.is_(True))
+        .values(is_active=False),
+    )
     if commit:
         session.commit()
 
 def set_active_variant(session: Session, variant: MessageVariant) -> MessageVariant:
-    deactivate_all_variants(session, variant.message_id)
+    deactivate_all_variants(session, variant.message_id, commit=False)
     variant.is_active = True
     session.add(variant)
     session.commit()

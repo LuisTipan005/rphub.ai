@@ -86,3 +86,76 @@ def test_no_se_puede_poner_una_persona_ajena_inexistente_o_vacia(alice, bob, mak
     # El chat sigue con su persona y se puede seguir usando
     assert alice.client.get(f"/api/chats/{chat_id}").json()["persona_id"] == own
     assert alice.client.post(f"/api/chats/{chat_id}/messages", json={"content": "hola"}).status_code == 200
+
+
+def test_chat_pagination_links_preserve_filters_and_stop_at_an_exact_boundary(alice):
+    chat = _start_chat(alice)
+    filters = {"archived": False, "character_id": chat["character_id"], "persona_id": chat["persona_id"]}
+    for _ in range(2):
+        created = alice.client.post("/api/chats/", json={
+            "character_id": chat["character_id"], "persona_id": chat["persona_id"],
+        })
+        assert created.status_code == 201
+    archived = created.json()["id"]
+    assert alice.client.patch(f"/api/chats/{archived}/archive").status_code == 200
+
+    path = "/api/chats/"
+    first = alice.client.get(path, params={**filters, "limit": 1})
+    assert len(first.json()) == 1
+    target, relation = first.headers["Link"].split(">; ")
+    assert relation == 'rel="next"'
+    second = alice.client.get(path + target.removeprefix("<"))
+    assert len(second.json()) == 1
+    assert first.json()[0]["id"] != second.json()[0]["id"]
+    assert archived not in {first.json()[0]["id"], second.json()[0]["id"]}
+    target, relation = second.headers["Link"].split(">; ")
+    assert relation == 'rel="prev"'
+    assert alice.client.get(path + target.removeprefix("<")).json() == first.json()
+
+
+def test_chat_actions_follow_archive_state_and_ownership(alice, bob, make_chat):
+    chat_id = make_chat(alice)
+    url = f"/api/chats/{chat_id}"
+    detail = alice.client.get(url)
+    actions = detail.json()["actions"]
+    assert actions == {
+        "archive": {"href": f"{url}/archive?archived=true", "method": "PATCH"},
+        "delete": {"href": url, "method": "DELETE"},
+    }
+    assert bob.client.get(url).status_code == 404
+    assert alice.client.get("/api/chats/").json()[0]["actions"] == actions
+
+    archive = actions["archive"]
+    for _ in range(2):
+        assert alice.client.request(archive["method"], archive["href"]).json()["is_archived"] is True
+    assert alice.client.get("/api/chats/").json() == []
+    actions = alice.client.get("/api/chats/?archived=true").json()[0]["actions"]
+    assert "archive" not in actions
+    assert actions["unarchive"] == {"href": f"{url}/archive?archived=false", "method": "PATCH"}
+    assert alice.client.patch(actions["unarchive"]["href"]).json()["is_archived"] is False
+
+    assert alice.client.delete(actions["delete"]["href"]).is_success
+    assert alice.client.get(url).status_code == 404
+
+
+def test_persona_actions_follow_ownership_and_default_state(alice, bob):
+    first = alice.client.post("/api/personas/", json={"name": "Primera"}).json()
+    second = alice.client.post("/api/personas/", json={"name": "Segunda"}).json()
+    assert set(first["actions"]) == {"edit", "delete"}
+    assert set(second["actions"]) == {"edit", "delete", "set_default"}
+
+    target = second["actions"]["set_default"]
+    assert bob.client.request(target["method"], target["href"]).status_code == 404
+    promoted = alice.client.request(target["method"], target["href"])
+    assert promoted.is_success and promoted.json()["is_default"]
+    assert "set_default" not in promoted.json()["actions"]
+    listed = {persona["id"]: persona for persona in alice.client.get("/api/personas/").json()}
+    assert not listed[first["id"]]["is_default"]
+    assert "set_default" in listed[first["id"]]["actions"]
+
+    edit = second["actions"]["edit"]
+    updated = alice.client.request(edit["method"], edit["href"], json={"name": "Viajera"})
+    assert updated.json()["name"] == "Viajera"
+    assert updated.json()["is_default"]
+    delete = first["actions"]["delete"]
+    assert alice.client.request(delete["method"], delete["href"]).is_success

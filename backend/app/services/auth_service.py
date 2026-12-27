@@ -168,10 +168,5 @@ def change_password(session: Session, user: User, current_password: str, new_pas
         raise AppException(400, "INVALID_PASSWORD", "La contraseña actual es incorrecta.")
         
     user.password_hash = hash_password(new_password)
-    user_repository.update_user(session, user)
-    
-    # Revocar todas las sesiones EXCEPTO la sesión actual
-    active_sessions = session_repository.get_active_sessions_by_user(session, user.id)
-    for s in active_sessions:
-        if s.id != current_session_id:
-            session_repository.revoke_session(session, s)
+    # Guardar la contraseña y revocar las demás sesiones en la misma transacción.
+    session_repository.revoke_all_sessions(session, user.id, except_session_id=current_session_id)

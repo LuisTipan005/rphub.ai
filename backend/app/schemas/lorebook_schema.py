@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 from pydantic import BaseModel, Field
 from app.schemas.lorebook_entry_schema import LorebookEditorEntry
 from app.models.character import VisibilityEnum
@@ -15,7 +15,13 @@ class LorebookCreate(BaseModel):
     visibility: VisibilityEnum = VisibilityEnum.private
     scan_depth: int = Field(default=3, ge=1, le=10)
 
+class LorebookAction(BaseModel):
+    href: str
+    method: Literal["POST", "PATCH", "DELETE"]
+
+
 class LorebookRead(BaseModel):
+    actions: dict[Literal["edit", "delete", "link", "unlink"], LorebookAction] = Field(default_factory=dict)
     id: uuid.UUID
     user_id: uuid.UUID
     name: str

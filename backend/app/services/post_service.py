@@ -8,7 +8,7 @@ from app.models.post_comment import PostComment
 from app.services.llm_client import generate_character_response
 from app.services import user_service
 from app.services.prompt_builder import content_limit_rule, resolve_macros
-from app.repositories import chat_repository, chroma_repository, message_repository
+from app.repositories import chat_repository, chroma_repository, message_repository, user_repository
 from app.core.exceptions import NoConversationHistoryException
 
 
@@ -91,7 +91,9 @@ def generate_status_post(
         "role": "user",
         "content": "Now, post something in character right now, inspired by this context if relevant."
     }]
-    content, _ = generate_character_response(model=model, system_prompt=system_prompt, messages=messages, temperature=1.1)
+    completion = generate_character_response(model=model, system_prompt=system_prompt, messages=messages, temperature=1.1)
+    user_repository.record_llm_usage(session, user_id, "feed_post", completion.usage)
+    content = completion.content
     if not content:
         content = "*Silencio.* ..."
 
@@ -150,12 +152,14 @@ def create_comment_and_bot_reply(
     )
 
     messages = [{"role": "user", "content": comment_content.strip()}]
-    reply_content, _ = generate_character_response(
+    completion = generate_character_response(
         model=model,
         system_prompt=system_prompt,
         messages=messages,
         temperature=1.0,
     )
+    user_repository.record_llm_usage(session, user_id, "feed_comment", completion.usage)
+    reply_content = completion.content
     if not reply_content:
         reply_content = "*Sonríe levemente sin responder.*"
 

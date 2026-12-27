@@ -57,7 +57,7 @@ def select_entries(candidates: list[Candidate], messages: list[str]) -> tuple[li
         fits = cost <= remaining
         if fits:
             remaining -= cost
-            included.append({"content": entry.content, "priority": entry.priority})
+            included.append({"entry_id": entry.entry_id, "content": entry.content, "priority": entry.priority})
         trace.append(LorebookTrace(
             entry_id=entry.entry_id,
             lorebook_name=entry.lorebook_name,

@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { isAxiosError } from "axios";
 import { useMutedWords } from "../hooks/useMutedWords";
 import { usePersonas } from "../hooks/usePersonas";
-import { useChats } from "../hooks/useChats";
 import { LoadMoreButton } from "../components/LoadMoreButton";
 import { useFeed, useDeletePost, useToggleLike, useAddComment } from "../hooks/usePosts";
 import { Heart, MessageCircle, Send, Loader, Hash, Camera, Rss, Trash2 } from "lucide-react";
@@ -98,7 +97,7 @@ function CommentBox({ character, persona, hasChat, text, setText, onSubmit, isPe
 interface SkinProps {
   post: PostRead;
   character: PostAuthor;
-  onLike: (liked: boolean) => void;
+  onLike?: () => void;
   showInput: boolean;
   setShowInput: (show: boolean) => void;
   comment: Omit<CommentBoxProps, "network" | "character">;
@@ -125,7 +124,7 @@ function TwitterSkin({ post, character, onLike, showInput, setShowInput, comment
           <p className="mt-1 text-[15px] leading-snug whitespace-pre-wrap">{post.content}</p>
 
           <div className="flex items-center gap-8 mt-3 text-muted">
-            <button
+            {post.actions?.comment && <button
               type="button"
               onClick={() => setShowInput(!showInput)}
               aria-expanded={showInput}
@@ -134,10 +133,10 @@ function TwitterSkin({ post, character, onLike, showInput, setShowInput, comment
               <span className="p-1.5 rounded-full group-hover:bg-primary/10"><MessageCircle size={16} /></span>
               <span className="text-xs">{post.comment_count > 0 ? post.comment_count : ""}</span>
               <span className="sr-only">Comentar</span>
-            </button>
-            <button
+            </button>}
+            {onLike && <button
               type="button"
-              onClick={() => onLike(post.user_has_liked)}
+              onClick={onLike}
               aria-pressed={post.user_has_liked}
               className={`flex items-center gap-2 transition-colors group ${post.user_has_liked ? "text-primary-hover" : "hover:text-primary-hover"}`}
             >
@@ -145,11 +144,11 @@ function TwitterSkin({ post, character, onLike, showInput, setShowInput, comment
                 <Heart size={16} className={post.user_has_liked ? "fill-current" : ""} />
               </span>
               <span className="text-xs">{post.like_count > 0 ? post.like_count : ""}</span>
-              <span className="sr-only">Me gusta</span>
-            </button>
+              <span className="sr-only">{post.actions?.unlike ? "Quitar Me gusta" : "Me gusta"}</span>
+            </button>}
           </div>
 
-          {showInput && <CommentBox {...comment} character={character} network="twitter" />}
+          {showInput && post.actions?.comment && <CommentBox {...comment} character={character} network="twitter" />}
         </div>
       </div>
     </article>
@@ -182,18 +181,18 @@ function InstagramSkin({ post, character, onLike, showInput, setShowInput, comme
 
       <div className="p-3">
         <div className="flex items-center gap-4 mb-2">
-          <button
+          {onLike && <button
             type="button"
-            onClick={() => onLike(post.user_has_liked)}
+            onClick={onLike}
             aria-pressed={post.user_has_liked}
-            aria-label="Me gusta"
+            aria-label={post.actions?.unlike ? "Quitar Me gusta" : "Me gusta"}
             className={post.user_has_liked ? "text-primary" : "text-white"}
           >
             <Heart size={24} className={post.user_has_liked ? "fill-current" : ""} />
-          </button>
-          <button type="button" onClick={() => setShowInput(!showInput)} aria-expanded={showInput} aria-label="Comentar">
+          </button>}
+          {post.actions?.comment && <button type="button" onClick={() => setShowInput(!showInput)} aria-expanded={showInput} aria-label="Comentar">
             <MessageCircle size={24} className={showInput ? "fill-current" : ""} />
-          </button>
+          </button>}
         </div>
 
         <div className="font-semibold text-sm mb-1">
@@ -207,7 +206,7 @@ function InstagramSkin({ post, character, onLike, showInput, setShowInput, comme
 
         <div className="text-muted text-xs mt-1 uppercase tracking-wide">{timeAgo(post.created_at)}</div>
 
-        {showInput && <CommentBox {...comment} character={character} network="instagram" />}
+        {showInput && post.actions?.comment && <CommentBox {...comment} character={character} network="instagram" />}
       </div>
     </article>
   );
@@ -219,19 +218,16 @@ function FeedEntry({ post, character, network, persona }: { post: PostRead; char
   const [showInput, setShowInput] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const { items: chats } = useChats({
-    characterId: character.id, personaId: persona?.id, pageSize: 1, enabled: showInput && !!persona,
-  });
-  const currentChat = chats[0];
-
-  const toggleLike = useToggleLike(post.id, character.id);
+  const commentAction = post.actions?.comment;
+  const likeAction = post.actions?.like ?? post.actions?.unlike;
+  const toggleLike = useToggleLike(character.id);
   const addComment = useAddComment(post.id, character.id);
 
   const handleComment = () => {
-    if (!text.trim() || !persona || !currentChat) return;
+    if (!text.trim() || !commentAction?.persona_id || !commentAction.chat_id) return;
     setError(null);
     addComment.mutate(
-      { content: text.trim(), persona_id: persona.id, chat_id: currentChat.id },
+      { action: commentAction, data: { content: text.trim(), persona_id: commentAction.persona_id, chat_id: commentAction.chat_id } },
       {
         onSuccess: () => { setText(""); setShowInput(false); },
         onError: (e) => setError(errorMessage(e)),
@@ -242,10 +238,10 @@ function FeedEntry({ post, character, network, persona }: { post: PostRead; char
   const props: SkinProps = {
     post,
     character,
-    onLike: toggleLike.mutate,
+    onLike: likeAction ? () => { if (!toggleLike.isPending) toggleLike.mutate(likeAction); } : undefined,
     showInput,
     setShowInput,
-    comment: { persona, hasChat: !!currentChat, text, setText, onSubmit: handleComment, isPending: addComment.isPending, error },
+    comment: { persona, hasChat: !!commentAction?.chat_id, text, setText, onSubmit: handleComment, isPending: addComment.isPending, error },
   };
 
   return network === "twitter" ? <TwitterSkin {...props} /> : <InstagramSkin {...props} />;
@@ -253,14 +249,15 @@ function FeedEntry({ post, character, network, persona }: { post: PostRead; char
 
 function ManagedPost({ post, character, network, persona }: Parameters<typeof FeedEntry>[0]) {
   const remove = useDeletePost(character.id);
+  const deleteAction = post.actions?.delete;
   return (
     <div>
       <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-surface px-4 py-2 text-xs">
         <span className="text-muted">{VISIBILITY_OPTIONS.find(option => option.value === character.visibility)?.short}</span>
-        <button type="button" disabled={remove.isPending} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-muted hover:bg-danger/10 hover:text-danger"
-          onClick={() => { if (confirm('¿Eliminar esta publicación?')) remove.mutate(post.id); }}>
+        {deleteAction && <button type="button" disabled={remove.isPending} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-muted hover:bg-danger/10 hover:text-danger"
+          onClick={() => { if (confirm('¿Eliminar esta publicación?')) remove.mutate(deleteAction); }}>
           <Trash2 size={14} aria-hidden="true" /> Eliminar publicación
-        </button>
+        </button>}
       </div>
       {remove.isError && <p role="alert" className="px-4 py-2 text-sm text-danger">No se pudo eliminar la publicación.</p>}
       <FeedEntry post={post} character={character} network={network} persona={persona} />
@@ -284,7 +281,7 @@ export default function Feed({ mine = false }: { mine?: boolean }) {
     .map((post) => ({ post, character: post.character }));
   const { isLoading: loading, isError: hasError, hasMore, isLoadingMore, loadMore } = feed;
   const { data: personas = [] } = usePersonas();
-  const persona = personas.find((p) => p.is_default) || personas[0];
+
 
   return (
     <div className={`animate-in fade-in duration-500 ${mine ? '' : 'p-6 md:p-10 pb-16'}`}>
@@ -321,9 +318,9 @@ export default function Feed({ mine = false }: { mine?: boolean }) {
         </header>
 
         <div className="overflow-hidden rounded-xl border border-white/10 bg-black">
-          {posts.map(({ character, post }) => mine
-            ? <ManagedPost key={post.id} post={post} character={character} network={network} persona={persona} />
-            : <FeedEntry key={post.id} post={post} character={character} network={network} persona={persona} />
+          {posts.map(({ character, post }) => (mine || post.actions?.delete)
+            ? <ManagedPost key={post.id} post={post} character={character} network={network} persona={personas.find(p => p.id === post.actions?.comment?.persona_id)} />
+            : <FeedEntry key={post.id} post={post} character={character} network={network} persona={personas.find(p => p.id === post.actions?.comment?.persona_id)} />
           )}
           {loading && posts.length === 0 && (
             <div className="flex justify-center py-20" role="status" aria-label="Cargando publicaciones">

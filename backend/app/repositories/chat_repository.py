@@ -1,6 +1,8 @@
 from app.core.pagination import Page, paginate
 from sqlmodel import Session, select
+from app.models.character import Character, VisibilityEnum
 from app.models.chat import Chat
+from app.services.account_access import visible_authors
 from app.models.chat_lorebook import ChatLorebook
 import uuid
 
@@ -20,10 +22,16 @@ def get_chats_by_user(
     archived: bool = False,
     character_id: uuid.UUID | None = None,
     persona_id: uuid.UUID | None = None,
-) -> list[Chat]:
-    # Solo chats normales: las partidas de misiones se listan aparte (GET /missions/runs)
-    statement = select(Chat).where(
-        Chat.user_id == user_id, Chat.is_archived == archived, Chat.scenario_id.is_(None)
+) -> list[tuple[Chat, str | None, str | None]]:
+    # El JOIN conserva el chat y solo devuelve los datos de personajes visibles para el usuario.
+    statement = (
+        select(Chat, Character.name, Character.avatar_url)
+        .outerjoin(Character, (
+            (Character.id == Chat.character_id)
+            & ((Character.user_id == user_id) | (Character.visibility != VisibilityEnum.private))
+            & visible_authors(session, user_id, Character.user_id)
+        ))
+        .where(Chat.user_id == user_id, Chat.is_archived == archived, Chat.scenario_id.is_(None))
     )
     if character_id:
         statement = statement.where(Chat.character_id == character_id)

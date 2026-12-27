@@ -1,5 +1,6 @@
 import uuid
 from typing import Optional
+from sqlalchemy import delete
 from sqlmodel import Session, exists, func, select
 from sqlalchemy.exc import IntegrityError
 from app.core.pagination import Page, paginate
@@ -91,27 +92,11 @@ def get_post(session: Session, post_id: uuid.UUID) -> Optional[Post]:
 
 
 def delete_post(session: Session, post: Post) -> None:
-    # 1. Delete likes
-    likes = session.exec(select(PostLike).where(PostLike.post_id == post.id)).all()
-    for l in likes:
-        session.delete(l)
-    session.commit()
-        
-    # 2. Delete comments (child comments first to avoid FK constraint)
-    comments = session.exec(select(PostComment).where(PostComment.post_id == post.id)).all()
-    bot_replies = [c for c in comments if c.parent_comment_id is not None]
-    top_comments = [c for c in comments if c.parent_comment_id is None]
-    
-    for c in bot_replies:
-        session.delete(c)
-    session.commit()
-
-    for c in top_comments:
-        session.delete(c)
-    session.commit()
-
-    # 3. Delete post
-    session.delete(post)
+    post_id = post.id
+    session.exec(select(Post.id).where(Post.id == post_id).with_for_update()).one_or_none()
+    session.execute(delete(PostLike).where(PostLike.post_id == post_id))
+    session.execute(delete(PostComment).where(PostComment.post_id == post_id))
+    session.execute(delete(Post).where(Post.id == post_id))
     session.commit()
 
 
@@ -124,17 +109,22 @@ def create_comment(session: Session, comment: PostComment) -> PostComment:
     return comment
 
 
-def get_comments_by_post(session: Session, post_id: uuid.UUID, viewer_id: uuid.UUID | None = None) -> list[PostComment]:
-    stmt = select(PostComment).where(PostComment.post_id == post_id).order_by(PostComment.created_at.asc())
-    if viewer_id is None:
-        return list(session.exec(stmt).all())
+def get_comments_by_post(
+    session: Session, post_id: uuid.UUID, viewer_id: uuid.UUID,
+) -> list[tuple[PostComment, str | None, str | None]]:
     author_id = func.coalesce(PostComment.author_user_id, Persona.user_id)
-    stmt = stmt.outerjoin(Persona, PostComment.persona_id == Persona.id).where(
-        author_id.is_(None) | visible_authors(session, viewer_id, author_id),
+    stmt = (
+        select(PostComment, Persona.name, Persona.avatar_url)
+        .outerjoin(Persona, PostComment.persona_id == Persona.id)
+        .where(PostComment.post_id == post_id, author_id.is_(None) | visible_authors(session, viewer_id, author_id))
+        .order_by(PostComment.created_at.asc())
     )
-    comments = session.exec(stmt).all()
-    visible_ids = {comment.id for comment in comments}
-    return [comment for comment in comments if comment.parent_comment_id is None or comment.parent_comment_id in visible_ids]
+    rows = session.exec(stmt).all()
+    visible_ids = {comment.id for comment, _, _ in rows}
+    return [
+        (comment, name, avatar_url) for comment, name, avatar_url in rows
+        if comment.parent_comment_id is None or comment.parent_comment_id in visible_ids
+    ]
 
 
 def get_comment(session: Session, comment_id: uuid.UUID) -> Optional[PostComment]:
@@ -142,23 +132,16 @@ def get_comment(session: Session, comment_id: uuid.UUID) -> Optional[PostComment
 
 
 def delete_comment(session: Session, comment: PostComment) -> None:
-    # Delete child bot replies first
-    child_comments = session.exec(
-        select(PostComment).where(PostComment.parent_comment_id == comment.id)
-    ).all()
-    for child in child_comments:
-        session.delete(child)
-    session.commit()
-        
-    session.delete(comment)
+    session.execute(delete(PostComment).where(
+        (PostComment.id == comment.id) | (PostComment.parent_comment_id == comment.id),
+    ))
     session.commit()
 
 
 # ── Likes ──────────────────────────────────────────────────────────────────
 
 def get_like_count(session: Session, post_id: uuid.UUID) -> int:
-    stmt = select(PostLike).where(PostLike.post_id == post_id)
-    return len(list(session.exec(stmt).all()))
+    return session.exec(select(func.count()).select_from(PostLike).where(PostLike.post_id == post_id)).one()
 
 
 def user_has_liked(session: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> bool:
@@ -199,5 +182,55 @@ def remove_like(session: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> boo
 
 
 def get_comment_count(session: Session, post_id: uuid.UUID) -> int:
-    stmt = select(PostComment).where(PostComment.post_id == post_id)
-    return len(list(session.exec(stmt).all()))
+    return session.exec(select(func.count()).select_from(PostComment).where(PostComment.post_id == post_id)).one()
+
+
+def get_comment_contexts(
+    session: Session, user_id: uuid.UUID, character_ids: set[uuid.UUID],
+) -> dict[uuid.UUID, tuple[uuid.UUID, uuid.UUID]]:
+    """Pick one usable chat per character, preferring the default persona."""
+    from app.models.chat import Chat
+    from app.models.message import Message
+    from app.models.message_variant import MessageVariant, VariantStatusEnum
+    from app.services.message_service import MAX_HISTORY_MESSAGES
+
+    if not character_ids:
+        return {}
+    chats = (
+        select(Chat.id, Chat.character_id, Chat.persona_id, Chat.created_at, Persona.is_default)
+        .join(Persona, Persona.id == Chat.persona_id)
+        .where(
+            Chat.user_id == user_id, Persona.user_id == user_id,
+            Chat.character_id.in_(character_ids), Chat.scenario_id.is_(None), Chat.is_archived.is_(False),
+        )
+        .subquery()
+    )
+    history = (
+        select(
+            Message.id, Message.chat_id, Message.is_initial, Message.is_pinned,
+            func.row_number().over(partition_by=Message.chat_id, order_by=Message.position.desc()).label("rank"),
+        )
+        .join(chats, chats.c.id == Message.chat_id)
+        .subquery()
+    )
+    eligible = (
+        select(history.c.chat_id)
+        .join(MessageVariant, MessageVariant.message_id == history.c.id)
+        .where(
+            (history.c.rank <= MAX_HISTORY_MESSAGES) | history.c.is_initial | history.c.is_pinned,
+            MessageVariant.is_active.is_(True), MessageVariant.status != VariantStatusEnum.pending,
+            MessageVariant.content != "",
+        )
+        .group_by(history.c.chat_id)
+        .having(func.count(func.distinct(history.c.id)) >= 2)
+        .subquery()
+    )
+    rows = session.exec(
+        select(chats.c.character_id, chats.c.id, chats.c.persona_id)
+        .join(eligible, eligible.c.chat_id == chats.c.id)
+        .order_by(chats.c.is_default.desc(), chats.c.created_at.desc(), chats.c.id)
+    )
+    contexts = {}
+    for character_id, chat_id, persona_id in rows:
+        contexts.setdefault(character_id, (chat_id, persona_id))
+    return contexts

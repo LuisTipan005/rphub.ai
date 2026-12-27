@@ -107,7 +107,7 @@ def get_usable_lorebook(session: Session, current_user_id: uuid.UUID, lorebook_i
     return lb
 
 def filter_usable_lorebook_ids(session: Session, user_id: uuid.UUID, lorebook_ids: list[uuid.UUID]) -> list[uuid.UUID]:
-    """Descarta los lorebooks ajenos que su dueño volvió privados (se ignoran al montar el prompt)."""
+    """Filtra en SQL por visibilidad del lorebook y restricciones de la cuenta."""
     if not lorebook_ids:
         return []
     statement = select(Lorebook.id).where(
@@ -116,6 +116,11 @@ def filter_usable_lorebook_ids(session: Session, user_id: uuid.UUID, lorebook_id
         (Lorebook.user_id == user_id) | (Lorebook.visibility != VisibilityEnum.private),
     )
     return list(session.exec(statement).all())
+
+def ensure_usable_lorebooks(session: Session, user_id: uuid.UUID, lorebook_ids: list[uuid.UUID]) -> None:
+    if set(lorebook_ids) != set(filter_usable_lorebook_ids(session, user_id, lorebook_ids)):
+        raise AppException(404, "LOREBOOK_NOT_FOUND", "Lorebook no encontrado")
+
 
 def update_lorebook(session: Session, current_user_id: uuid.UUID, lorebook_id: uuid.UUID, lb_in: LorebookUpdate) -> Lorebook:
     lb = get_lorebook(session, current_user_id, lorebook_id)

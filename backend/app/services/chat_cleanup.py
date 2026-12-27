@@ -8,33 +8,36 @@ import logging
 import uuid
 from collections.abc import Iterable
 
-from sqlalchemy import update
+from sqlalchemy import delete, update
 from sqlmodel import Session, select
 
 from app.models.chat import Chat
+from app.models.chat_lorebook import ChatLorebook
+from app.models.memory import Memory
+from app.models.message import Message
 from app.models.post import Post
-from app.repositories import chroma_repository
+from app.repositories import chroma_repository, message_repository
 
 logger = logging.getLogger(__name__)
 
 
 def delete_chats(session: Session, chats: Iterable[Chat]) -> list[uuid.UUID]:
-    """Marca los chats para borrar, sin hacer commit, y devuelve sus ids.
+    """Borra los chats y sus dependencias en la misma transacción, sin hacer commit.
 
-    Mensajes, variantes, memorias y lorebooks vinculados se borran por la cascada del
-    ORM (definida en los modelos). Los posts del feed que nacieron de estos chats se
-    conservan, pero pierden la referencia al chat.
+    Los posts se conservan sin referencia al chat.
     Después del commit hay que llamar a `purge_memory_vectors` con los ids devueltos.
     """
-    chats = list(chats)
     chat_ids = [chat.id for chat in chats]
     if not chat_ids:
         return []
 
+    # Impide que se añadan dependencias a estos chats mientras se borran.
+    session.exec(select(Chat.id).where(Chat.id.in_(chat_ids)).order_by(Chat.id).with_for_update()).all()
     session.execute(update(Post).where(Post.source_chat_id.in_(chat_ids)).values(source_chat_id=None))
-    for chat in chats:
-        session.delete(chat)
-    session.flush()
+    session.execute(delete(ChatLorebook).where(ChatLorebook.chat_id.in_(chat_ids)))
+    session.execute(delete(Memory).where(Memory.chat_id.in_(chat_ids)))
+    message_repository.delete_messages_where(session, Message.chat_id.in_(chat_ids))
+    session.execute(delete(Chat).where(Chat.id.in_(chat_ids)))
     return chat_ids
 
 

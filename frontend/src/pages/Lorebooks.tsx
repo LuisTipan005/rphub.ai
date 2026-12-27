@@ -3,7 +3,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutedWords } from '../hooks/useMutedWords';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { useAuthStore } from '../store/authStore';
 import { 
   useLorebooks, 
   useDeleteLorebook,
@@ -26,7 +25,6 @@ const visibilityLabel = (book: LorebookRead) => VISIBILITY_OPTIONS.find(option =
 const entryCount = (count: number) => `${count} ${count === 1 ? 'entrada' : 'entradas'}`;
 
 export default function Lorebooks({ mine = false }: { mine?: boolean }) {
-  const currentUserId = useAuthStore(state => state.user?.id);
   const { isMuted } = useMutedWords();
   const [searchParams, setSearchParams] = useSearchParams();
   const [ownTab, setOwnTab] = useState<'mine' | 'linked'>('mine');
@@ -38,7 +36,6 @@ export default function Lorebooks({ mine = false }: { mine?: boolean }) {
     scope: tab, q: debouncedSearch,
   });
   const lorebooks = mine ? matchingLorebooks : matchingLorebooks.filter(book => !isMuted(book.name, book.description));
-  const canManage = (lb: LorebookRead) => mine && lb.user_id === currentUserId;
   
   const deleteLorebook = useDeleteLorebook();
 
@@ -106,7 +103,7 @@ export default function Lorebooks({ mine = false }: { mine?: boolean }) {
                 </p>
               )}
             </div>
-            {canManage(selectedLorebook) ? (
+            {selectedLorebook.actions?.edit ? (
               <button
                 type="button"
                 onClick={() => handleOpenLbModal(selectedLorebook)}
@@ -114,8 +111,6 @@ export default function Lorebooks({ mine = false }: { mine?: boolean }) {
               >
                 <Edit2 size={15} aria-hidden="true" /> Editar lorebook
               </button>
-            ) : selectedLorebook.user_id === currentUserId ? (
-              <Link to="/settings?tab=lorebooks" className="mt-auto rounded-lg border border-white/10 px-4 py-2 text-sm text-foreground hover:border-primary/60">Mis lorebooks</Link>
             ) : <p className="mt-auto text-sm text-muted">Lorebook de otro autor · solo lectura</p>}
           </div>
         </header>
@@ -218,9 +213,9 @@ export default function Lorebooks({ mine = false }: { mine?: boolean }) {
                   book={book}
                   featured={singleResult}
                   onOpen={() => setSelectedLorebook(book)}
-                  onEdit={canManage(book) ? () => handleOpenLbModal(book) : undefined}
-                  onDelete={canManage(book) ? () => {
-                    if (confirm(`¿Eliminar ${book.name} permanentemente?`)) deleteLorebook.mutate(book.id);
+                  onEdit={book.actions?.edit ? () => handleOpenLbModal(book) : undefined}
+                  onDelete={book.actions?.delete ? () => {
+                    if (confirm(`¿Eliminar ${book.name} permanentemente?`)) deleteLorebook.mutate(book);
                   } : undefined}
                 />
               </li>
@@ -258,14 +253,14 @@ function LorebookCard({ book, featured, onOpen, onEdit, onDelete }: {
       <div className={`flex min-w-0 flex-col gap-4 p-4 ${featured ? 'sm:p-6' : ''}`}>
         <div className="flex items-start justify-between gap-3">
           <h3 className={`min-w-0 break-words font-display leading-tight text-white ${featured ? 'text-2xl sm:text-3xl' : 'text-xl'}`}>{book.name}</h3>
-          {onEdit && onDelete && (
+          {(onEdit || onDelete) && (
             <div className="relative z-20 flex shrink-0 gap-1">
-              <button type="button" onClick={onEdit} aria-label={`Editar ${book.name}`} title="Editar" className="grid h-9 w-9 place-items-center rounded-lg text-muted transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-primary">
+              {onEdit && <button type="button" onClick={onEdit} aria-label={`Editar ${book.name}`} title="Editar" className="grid h-9 w-9 place-items-center rounded-lg text-muted transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-primary">
                 <Edit2 size={15} aria-hidden="true" />
-              </button>
-              <button type="button" onClick={onDelete} aria-label={`Eliminar ${book.name}`} title="Eliminar" className="grid h-9 w-9 place-items-center rounded-lg text-muted transition-colors hover:bg-danger/10 hover:text-danger focus-visible:outline-2 focus-visible:outline-primary">
+              </button>}
+              {onDelete && <button type="button" onClick={onDelete} aria-label={`Eliminar ${book.name}`} title="Eliminar" className="grid h-9 w-9 place-items-center rounded-lg text-muted transition-colors hover:bg-danger/10 hover:text-danger focus-visible:outline-2 focus-visible:outline-primary">
                 <Trash2 size={15} aria-hidden="true" />
-              </button>
+              </button>}
             </div>
           )}
         </div>

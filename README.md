@@ -58,6 +58,11 @@ npm run dev
 
 Abre <http://localhost:5173>.
 
+Para abrir la aplicación también desde un teléfono en la misma red, ejecuta
+`npm run dev:lan` en lugar de `npm run dev` y abre `http://<IP-de-tu-laptop>:5173`
+en el teléfono. La misma instancia responde en localhost. El proxy de Vite envía
+las solicitudes a la API local del puerto 8000.
+
 Otros comandos útiles del frontend:
 
 - `npm run build`: comprueba los tipos y genera la build de producción.
@@ -91,7 +96,7 @@ Qué cubren:
 - [`test_posts_access.py`](backend/tests/test_posts_access.py): los posts de personajes privados son invisibles para los demás, y un comentario anónimo solo lo borra el autor del personaje.
 - [`test_upload_cleanup.py`](backend/tests/test_upload_cleanup.py): los avatares reemplazados o de entidades borradas se eliminan del disco. Nunca se borra la foto de otro usuario, ni un archivo fuera de su carpeta.
 - [`test_catalog_filters.py`](backend/tests/test_catalog_filters.py): filtro del catálogo por etiqueta y pestañas de Lorebooks (Todos, Vinculados, Globales). Las entradas de un lorebook público se pueden leer, pero solo su dueño las edita.
-- [`test_missions.py`](backend/tests/test_missions.py): las misiones son un modo aparte. Una partida empieza con la apertura de la misión, toma del personaje solo nombre y personalidad (más la persona del jugador), se retoma si ya está en curso y no aparece entre los chats normales ni en el feed. Al terminarla queda en solo lectura. Borrar una misión borra sus partidas.
+- [`test_missions.py`](backend/tests/test_missions.py): las misiones son un modo aparte. Una partida empieza con la apertura de la misión, toma del personaje solo nombre y personalidad (más la persona del jugador), se retoma si ya está en curso y no aparece entre los chats normales ni en el feed. Al terminarla queda en solo lectura. Borrar una misión borra sus partidas. Cada partida se abre en su pantalla (`/missions/runs/:chatId`, con `GET /api/missions/runs/{id}`), sigue abierta aunque el autor haga privada la misión y su persona no se puede cambiar. La prueba del navegador `frontend/e2e/missions.spec.ts` recorre el flujo completo.
 - [`test_datetimes.py`](backend/tests/test_datetimes.py): las fechas son `timestamptz` y siempre salen en UTC con zona, también en SQLite. Antes, con columnas sin zona, PostgreSQL las guardaba en la hora local del servidor y se leían con 5 horas de error en Ecuador.
 - [`test_feed.py`](backend/tests/test_feed.py): `GET /api/posts/feed` devuelve las publicaciones de todos los personajes en una sola petición, paginadas, con su personaje y los contadores. Cubre privacidad (privados y no listados), bloqueos, `mine` y que el número de consultas SQL no crezca con los posts.
 - [`test_cascade_deletion.py`](backend/tests/test_cascade_deletion.py): borrar un personaje borra sus chats, incluidos los de otros usuarios, con sus mensajes y memorias, y también sus posts, comentarios y likes. Conserva los lorebooks y las etiquetas. Borrar una persona borra sus chats y deja sus comentarios como anónimos.

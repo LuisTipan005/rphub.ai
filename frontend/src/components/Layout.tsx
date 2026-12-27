@@ -1,11 +1,11 @@
 import { Outlet, NavLink, Link, useMatch } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore';
-import { Book, Settings, Users, Menu, X, Compass, Rss, Map } from 'lucide-react';
+import { Book, Settings, Users, Menu, X, Compass, Rss, Map, BookOpen } from 'lucide-react';
 import { Suspense, useState } from 'react';
 import { useChats } from '../hooks/useChats';
-import { useCharacter } from '../hooks/useCharacters';
+import { MissionSidebar } from './MissionSidebar';
 import { SupportNotifications } from './SupportNotifications';
-import type { ChatRead } from '../types/chat';
+import type { ChatListRead } from '../types/chat';
 
 // helper to safely resolve image urls
 const getImageUrl = (url: string | null | undefined) => {
@@ -16,14 +16,17 @@ const getImageUrl = (url: string | null | undefined) => {
 
 export default function Layout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const isChat = !!useMatch('/chats/:chatId');
+  const isChatRoute = useMatch('/chats/:chatId');
+  const isRunRoute = useMatch('/missions/runs/:chatId');
+  const isMissionsArea = !!useMatch('/missions/*');
+  const isChat = !!isChatRoute || !!isRunRoute;
   const user = useAuthStore(state => state.user);
 
   // La primera página (los 50 chats más recientes) basta para los 10 de la barra lateral
-  const { items: chats } = useChats();
+  const { items: chats } = useChats({ enabled: !isMissionsArea });
 
   // Get unique recent chats per character (filter out archived)
-  const recentChats = chats?.filter(c => !c.is_archived).reduce((acc: ChatRead[], current) => {
+  const recentChats = chats?.filter(c => !c.is_archived).reduce((acc: ChatListRead[], current) => {
     const existing = acc.find(c => c.character_id === current.character_id);
     if (!existing) {
       acc.push(current);
@@ -35,10 +38,14 @@ export default function Layout() {
     return acc;
   }, []).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 10) || [];
 
-  const mainNavigation = [
+  const mainNavigation = isMissionsArea ? [
+    { name: 'Catálogo de misiones', href: '/missions', icon: Map, end: true },
+    { name: 'Todas mis partidas', href: '/missions/runs', icon: BookOpen, end: true },
+    { name: 'Explorar personajes', href: '/characters', icon: Compass },
+  ] : [
     { name: 'Explorar', href: '/characters', icon: Compass },
     { name: 'Feed', href: '/feed', icon: Rss },
-    { name: 'Misiones', href: '/scenarios', icon: Map },
+    { name: 'Misiones', href: '/missions', icon: Map },
     { name: 'Lorebooks', href: '/lorebooks', icon: Book },
   ];
 
@@ -64,15 +71,27 @@ export default function Layout() {
         </button>
       </div>
 
+      {isMissionsArea && mobileMenuOpen && (
+        <button type="button" aria-label="Cerrar navegación de misiones" onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-[35] bg-black/60 lg:hidden" />
+      )}
+
       {/* Sidebar */}
       <aside
-        className={`${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-          } lg:translate-x-0 fixed inset-y-0 left-0 z-40 w-64 bg-surface/70 backdrop-blur-md border-r border-white/5 transition-transform duration-300 ease-in-out lg:static flex flex-col justify-between h-dvh lg:h-full`}
+        className={`${mobileMenuOpen ? 'translate-x-0' : isMissionsArea ? 'invisible -translate-x-full lg:visible' : '-translate-x-full'
+          } lg:translate-x-0 fixed inset-y-0 left-0 z-40 backdrop-blur-md border-r ${isMissionsArea ? 'w-72 border-success/15 bg-[#101815] pt-14 lg:pt-0' : 'w-64 border-white/5 bg-surface/70'} transition-transform duration-300 ease-in-out lg:static flex flex-col justify-between h-dvh lg:h-full`}
       >
         {/* Top Section */}
         <div className="flex-none">
           <div className="flex items-center h-20 px-6">
-            <h1 className="text-2xl font-display text-foreground tracking-tight">RPHub.ai</h1>
+            {isMissionsArea ? (
+              <div className="flex items-center gap-3">
+                <div className="grid size-9 place-items-center rounded-lg border border-success/25 bg-success/10 text-success">
+                  <Map size={19} aria-hidden="true" />
+                </div>
+                <span className="font-display text-2xl tracking-tight text-white">Misiones</span>
+              </div>
+            ) : <h1 className="text-2xl font-display text-foreground tracking-tight">RPHub.ai</h1>}
           </div>
 
           <nav className="px-3 py-2 space-y-1">
@@ -80,6 +99,7 @@ export default function Layout() {
               <NavLink
                 key={item.name}
                 to={item.href}
+                end={'end' in item ? item.end : undefined}
                 onClick={() => setMobileMenuOpen(false)}
                 className={({ isActive }) =>
                   `group flex items-center px-3 py-2 rounded-[3px] font-body text-sm transition-colors duration-200 ${isActive
@@ -97,7 +117,7 @@ export default function Layout() {
 
         {/* Middle Section — Recent Chats List */}
         <div className="flex-1 overflow-y-auto py-4 custom-scrollbar">
-          {recentChats.length > 0 && (
+          {isMissionsArea ? <MissionSidebar onNavigate={() => setMobileMenuOpen(false)} /> : recentChats.length > 0 && (
             <div className="px-3">
               <h2 className="font-mono text-[10px] uppercase text-muted tracking-wider mb-2 px-2">Chats Recientes</h2>
               <div className="space-y-1">
@@ -140,7 +160,7 @@ export default function Layout() {
         (isChat ? 'flex min-h-0 flex-col overflow-clip' : 'overflow-y-auto')}>
         {/* Móvil: barra superior que deja sitio al botón del menú (antes tapaba los títulos) */}
         <div className="lg:hidden sticky top-0 z-30 flex h-16 shrink-0 items-center border-b border-white/5 bg-base/90 pl-20 backdrop-blur-md">
-          <span className="font-display text-xl text-foreground">RPHub.ai</span>
+          <span className="font-display text-xl text-foreground">{isMissionsArea ? 'Misiones' : 'RPHub.ai'}</span>
         </div>
         {/* Las páginas se cargan bajo demanda (React.lazy en App.tsx) */}
         {isChat ? <div className="relative min-h-0 flex-1 overflow-clip">{content}</div> : content}
@@ -166,10 +186,8 @@ export default function Layout() {
   );
 }
 
-/** Un chat reciente de la barra lateral. Pide su personaje por id (queda en caché). */
-function RecentChatLink({ chat, onNavigate }: { chat: ChatRead; onNavigate: () => void }) {
-  const { data: character } = useCharacter(chat.character_id);
-  if (!character) return null;
+function RecentChatLink({ chat, onNavigate }: { chat: ChatListRead; onNavigate: () => void }) {
+  if (chat.character_name == null) return null;
 
   return (
     <Link
@@ -178,8 +196,8 @@ function RecentChatLink({ chat, onNavigate }: { chat: ChatRead; onNavigate: () =
       className="group flex items-center gap-3 px-2.5 py-1.5 rounded-[3px] transition-colors duration-200 hover:bg-primary/10"
     >
       <div className="w-7 h-7 shrink-0 rounded-full overflow-hidden bg-tile border border-white/5">
-        {character.avatar_url ? (
-          <img src={getImageUrl(character.avatar_url)!} alt={character.name} className="w-full h-full object-cover" />
+        {chat.character_avatar_url ? (
+          <img src={getImageUrl(chat.character_avatar_url)!} alt={chat.character_name} className="w-full h-full object-cover" />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-muted/40">
             <Users size={14} />
@@ -188,7 +206,7 @@ function RecentChatLink({ chat, onNavigate }: { chat: ChatRead; onNavigate: () =
       </div>
       <div className="flex-1 min-w-0">
         <p className="font-body text-sm text-foreground group-hover:text-primary-hover transition-colors truncate">
-          {character.name}
+          {chat.character_name}
         </p>
         <p className="font-body text-xs text-muted truncate">
           Sesión activa

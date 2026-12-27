@@ -79,19 +79,21 @@ describe('Feed', () => {
     expect(screen.queryByText('Esto es un spoiler')).not.toBeInTheDocument();
   });
 
-  it('muestra «Cargar más» cuando la página llega llena y pide la siguiente', async () => {
-    const full = Array.from({ length: 50 }, (_, i) => post(i, `P${i}`));
-    const get = vi.spyOn(client, 'get').mockImplementation(async (url, config) => {
-      if (url !== '/posts/feed') return { data: [] };
-      const { offset } = config!.params as { offset: number };
-      return { data: offset === 0 ? full : [post(99, 'Última')] };
+  it('sigue el enlace de paginación del feed', async () => {
+    const next = client.getUri({ url: '/posts/feed?limit=50&offset=75' });
+    const get = vi.spyOn(client, 'get').mockImplementation(async (url) => {
+      if (url === next) return { data: [post(99, 'Última')] };
+      if (url === '/posts/feed') {
+        return { data: [post(1, 'Primera')], headers: { link: '<?limit=50&offset=75>; rel="next"' } };
+      }
+      return { data: [] };
     });
 
     renderFeed();
     await userEvent.click(await screen.findByRole('button', { name: /cargar más/i }));
-
     expect(await screen.findByText('Publicación 99')).toBeInTheDocument();
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/posts/feed', { params: { limit: 50, offset: 50 } }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith(next));
+    expect(screen.queryByRole('button', { name: /cargar más/i })).not.toBeInTheDocument();
   });
 
   it('avisa si no se pudieron cargar las publicaciones', async () => {
@@ -103,5 +105,22 @@ describe('Feed', () => {
     renderFeed();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron cargar');
+  });
+});
+
+it('muestra solo las acciones anunciadas y sigue su URL y método', async () => {
+  serve([
+    { ...post(1, 'Faro'), actions: { like: { href: '/api/posts/p1/likes?from=feed', method: 'POST' } } },
+    post(2, 'Brisa'),
+  ]);
+  const request = vi.spyOn(client, 'request').mockResolvedValue({ data: undefined });
+  renderFeed();
+  await screen.findByText('Publicación 2');
+  const button = screen.getByRole('button', { name: 'Me gusta' });
+  expect(screen.queryByRole('button', { name: 'Comentar' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Eliminar publicación' })).toBeNull();
+  await userEvent.click(button);
+  expect(request).toHaveBeenCalledWith({
+    url: new URL('/api/posts/p1/likes?from=feed', client.getUri()).href, method: 'POST', data: undefined,
   });
 });

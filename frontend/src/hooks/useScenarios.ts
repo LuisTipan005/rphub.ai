@@ -7,7 +7,7 @@ import { usePaginatedList } from "./usePaginatedList";
 export function useScenarios(scope?: 'mine' | 'public') {
   const queryClient = useQueryClient();
 
-  const list = usePaginatedList<ScenarioRead>(["scenarios", "list"], "/scenarios/", { scope }, { staleTime: 5 * 60 * 1000 });
+  const list = usePaginatedList<ScenarioRead>(["scenarios", "list"], "/scenarios/", { scope }, { followLinks: true, staleTime: 5 * 60 * 1000 });
 
   const createScenarioMutation = useMutation({
     mutationFn: async (scenario: ScenarioCreate) => {

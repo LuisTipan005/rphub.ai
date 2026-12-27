@@ -8,17 +8,20 @@ import { LoadMoreButton } from './LoadMoreButton';
 
 interface CharacterLorebookPickerProps {
   selected: LorebookRead[];
+  initiallyLinked?: LorebookRead[];
+  characterId?: string;
   onToggle: (lorebook: LorebookRead) => void;
   userId?: string;
   disabled: boolean;
 }
 
-export function CharacterLorebookPicker({ selected, onToggle, userId, disabled }: CharacterLorebookPickerProps) {
+export function CharacterLorebookPicker({ selected, initiallyLinked, characterId, onToggle, userId, disabled }: CharacterLorebookPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const query = useDebouncedValue(search.trim());
   const { items, isLoading, loadMore, hasMore, isLoadingMore } = useLorebooks({
     includePublic: true,
+    characterId,
     q: query,
     enabled: open,
   });
@@ -95,6 +98,8 @@ export function CharacterLorebookPicker({ selected, onToggle, userId, disabled }
           <ul aria-label="Lorebooks disponibles" className="mt-2 max-h-52 space-y-1 overflow-y-auto custom-scrollbar">
             {items.map(lorebook => {
               const isSelected = selectedIds.has(lorebook.id);
+              const initial = initiallyLinked?.find(book => book.id === lorebook.id);
+              if (initiallyLinked && (initial ? !initial.actions?.unlink : !lorebook.actions?.link)) return null;
               const cover = lorebookImageUrl(lorebook.image_url);
               return (
                 <li key={lorebook.id}>
@@ -130,7 +135,7 @@ export function CharacterLorebookPicker({ selected, onToggle, userId, disabled }
               {lorebook.user_id !== userId && lorebook.visibility === 'private' && (
                 <span className="text-danger">No disponible</span>
               )}
-              <button
+              {(!initiallyLinked || lorebook.actions?.unlink || (!initiallyLinked.some(book => book.id === lorebook.id) && lorebook.actions?.link)) && <button
                 type="button"
                 aria-label={`Quitar ${lorebook.name}`}
                 onClick={() => onToggle(lorebook)}
@@ -138,7 +143,7 @@ export function CharacterLorebookPicker({ selected, onToggle, userId, disabled }
                 className="shrink-0 rounded-full p-1 text-muted hover:bg-white/10 hover:text-foreground disabled:opacity-60"
               >
                 <X size={13} aria-hidden="true" />
-              </button>
+              </button>}
             </li>
           ))}
         </ul>

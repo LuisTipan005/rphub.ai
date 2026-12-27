@@ -33,9 +33,12 @@ class Chat(SQLModel, table=True):
     temperature: float = Field(default=0.8)
     is_archived: bool = Field(default=False)
     context_summary: Optional[str] = Field(default=None)
+    summary_next_position: Optional[int] = Field(default=None)
+    summary_revision: int = Field(default=0)
     
     scenario_id: Optional[uuid.UUID] = Field(default=None, foreign_key="scenarios.id", index=True)
     current_objective: Optional[str] = Field(default=None)
+    objective_completed: bool = Field(default=False)
     # Solo en las partidas de misiones (scenario_id no nulo): "in_progress" o "completed".
     # Una partida completada es de solo lectura. Los chats normales lo tienen a None.
     mission_status: Optional[str] = Field(default=None, max_length=20, index=True)

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
-from typing import Optional
-from pydantic import BaseModel
+from typing import Literal, Optional
+from pydantic import BaseModel, Field
 
 class PersonaCreate(BaseModel):
     name: str
@@ -9,7 +9,13 @@ class PersonaCreate(BaseModel):
     avatar_url: Optional[str] = None
     is_default: bool = False
 
+class PersonaAction(BaseModel):
+    href: str
+    method: Literal["PATCH", "DELETE", "POST"]
+
+
 class PersonaRead(BaseModel):
+    actions: dict[Literal["edit", "delete", "set_default"], PersonaAction] = Field(default_factory=dict)
     id: uuid.UUID
     user_id: uuid.UUID
     name: str

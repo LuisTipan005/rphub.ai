@@ -1,4 +1,7 @@
+import type { components } from './api';
+
 export interface PersonaRead {
+  actions?: components["schemas"]["PersonaRead"]["actions"];
   id: string;
   user_id: string;
   name: string;

@@ -21,16 +21,18 @@ def create_character(session: Session, user_id: uuid.UUID, character_in: Charact
     char_data = character_in.model_dump(exclude={"tag_ids", "lorebook_ids"})
     new_char = Character(**char_data, user_id=user_id)
 
-    for lorebook_id in dict.fromkeys(character_in.lorebook_ids):
-        lorebook_service.get_usable_lorebook(session, user_id, lorebook_id)
-        new_char.character_lorebooks.append(CharacterLorebook(lorebook_id=lorebook_id))
-
-    for tag_id in character_in.tag_ids:
-        tag = session.get(Tag, tag_id)
-        if tag:
-            new_char.tags.append(tag)
+    lorebook_ids = list(dict.fromkeys(character_in.lorebook_ids))
+    lorebook_service.ensure_usable_lorebooks(session, user_id, lorebook_ids)
+    new_char.character_lorebooks = [CharacterLorebook(lorebook_id=book_id) for book_id in lorebook_ids]
+    new_char.tags = _get_tags(session, character_in.tag_ids)
 
     return character_repository.create_character(session, new_char)
+
+def _get_tags(session: Session, tag_ids: list[uuid.UUID]) -> list[Tag]:
+    if not tag_ids:
+        return []
+    return list(session.exec(select(Tag).where(Tag.id.in_(tag_ids))).all())
+
 
 def get_characters(
     session: Session,
@@ -85,14 +87,20 @@ def update_character(session: Session, user_id: uuid.UUID, character_id: uuid.UU
     if char.user_id != user_id:
         raise AppException(403, "FORBIDDEN", "Solo el autor puede editar el personaje")
         
-    if char_in.lorebook_ids is not None:
+    if char_in.lorebook_ids is not None and char_in.lorebook_links is not None:
+        raise AppException(422, "INVALID_LOREBOOK_LINKS", "Envía una lista de lorebooks o cambios de vínculos.")
+    if char_in.lorebook_ids is not None or char_in.lorebook_links:
         session.exec(select(Character.id).where(Character.id == character_id).with_for_update()).one()
-        requested_ids = dict.fromkeys(char_in.lorebook_ids)
         existing_links = list(char.character_lorebooks)
         existing_ids = {link.lorebook_id for link in existing_links}
+        requested_ids = dict.fromkeys(char_in.lorebook_ids if char_in.lorebook_ids is not None else existing_ids)
+        for book_id, linked in (char_in.lorebook_links or {}).items():
+            if linked:
+                requested_ids[book_id] = None
+            else:
+                requested_ids.pop(book_id, None)
         added_ids = [lorebook_id for lorebook_id in requested_ids if lorebook_id not in existing_ids]
-        for lorebook_id in added_ids:
-            lorebook_service.get_usable_lorebook(session, user_id, lorebook_id)
+        lorebook_service.ensure_usable_lorebooks(session, user_id, added_ids)
         char.character_lorebooks.extend(
             CharacterLorebook(lorebook_id=lorebook_id) for lorebook_id in added_ids
         )
@@ -100,16 +108,12 @@ def update_character(session: Session, user_id: uuid.UUID, character_id: uuid.UU
             if link.lorebook_id not in requested_ids:
                 session.delete(link)
 
-    update_data = char_in.model_dump(exclude_unset=True, exclude={"tag_ids", "lorebook_ids"})
+    update_data = char_in.model_dump(exclude_unset=True, exclude={"tag_ids", "lorebook_ids", "lorebook_links"})
     for key, value in update_data.items():
         setattr(char, key, value)
         
     if char_in.tag_ids is not None:
-        char.tags.clear()
-        for tag_id in char_in.tag_ids:
-            tag = session.get(Tag, tag_id)
-            if tag:
-                char.tags.append(tag)
+        char.tags = _get_tags(session, char_in.tag_ids)
                 
     session.commit()
     session.refresh(char)
@@ -161,8 +165,7 @@ from app.models.lorebook import Lorebook
 
 def get_lorebooks(session: Session, user_id: uuid.UUID, character_id: uuid.UUID) -> list[Lorebook]:
     get_character(session, user_id, character_id) # Validates access
-    return [book for book in character_lorebook_repo.get_lorebooks(session, character_id)
-            if author_is_visible(session, user_id, book.user_id)]
+    return character_lorebook_repo.get_lorebooks(session, character_id, viewer_id=user_id)
 
 def link_lorebook(session: Session, user_id: uuid.UUID, character_id: uuid.UUID, lorebook_id: uuid.UUID) -> None:
     char = get_character(session, user_id, character_id)

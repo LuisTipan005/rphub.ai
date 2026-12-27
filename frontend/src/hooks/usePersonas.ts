@@ -1,9 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { executeResourceAction } from '../lib/api/resourceAction';
 import { client } from '../lib/api/client';
 import type { PersonaRead } from '../types/persona';
 import type { components } from '../types/api';
 
 type PersonaCreate = components["schemas"]["PersonaCreate"];
+type PersonaAction = components["schemas"]["PersonaAction"];
 type PersonaUpdate = components["schemas"]["PersonaUpdate"];
 
 export const usePersonas = () => {
@@ -33,12 +35,13 @@ export const useCreatePersona = () => {
 export const useUpdatePersona = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: PersonaUpdate }) => {
-      const res = await client.patch(`/personas/${id}`, data);
-      return res.data;
-    },
+    mutationFn: async ({ action, data }: { action: PersonaAction; data?: PersonaUpdate }) =>
+      (await executeResourceAction<PersonaRead>(action, data)).data,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['personas'] });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['personas'] }),
+        queryClient.invalidateQueries({ queryKey: ['posts'] }),
+      ]);
     },
   });
 };
@@ -46,15 +49,15 @@ export const useUpdatePersona = () => {
 export const useDeletePersona = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (id: string) => {
-      const res = await client.delete(`/personas/${id}`);
-      return res.data;
+    mutationFn: async (action: PersonaAction) => {
+      await executeResourceAction(action);
     },
     onSuccess: () => {
       // El backend borra también sus chats; sus comentarios quedan como anónimos
       queryClient.invalidateQueries({ queryKey: ['personas'] });
       queryClient.invalidateQueries({ queryKey: ['chats'] });
       queryClient.invalidateQueries({ queryKey: ['post_comments'] });
+      queryClient.invalidateQueries({ queryKey: ['posts'] });
     },
   });
 };

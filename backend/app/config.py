@@ -33,6 +33,13 @@ def _env_int(name: str, default: int) -> int:
         raise ValueError(f"{name} debe ser un entero positivo")
     return int(value)
 
+# Presupuestos conservadores de entrada (incluyen el formato de los mensajes).
+CHAT_INPUT_TOKEN_BUDGET = _env_int("CHAT_INPUT_TOKEN_BUDGET", 24000)
+SUMMARY_INPUT_TOKEN_BUDGET = _env_int("SUMMARY_INPUT_TOKEN_BUDGET", 32000)
+if min(CHAT_INPUT_TOKEN_BUDGET, SUMMARY_INPUT_TOKEN_BUDGET) < 4096:
+    raise ValueError("Los presupuestos de entrada requieren al menos 4096 unidades")
+
+
 # Límites de peticiones (ver app/core/rate_limit.py)
 CHAT_MAX_ACTIVE_GENERATIONS = _env_int("CHAT_MAX_ACTIVE_GENERATIONS", 8)
 RATE_LIMIT_ENABLED = _env_bool("RATE_LIMIT_ENABLED", True)

@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel
+from app.models.llm_usage import UsageKind
 
 class UserCreate(BaseModel):
     email: str
@@ -50,8 +51,20 @@ class UserSettingsUpdate(BaseModel):
     nsfw_enabled: Optional[bool] = None
     notifications_enabled: Optional[bool] = None
 
+class LLMUsageRead(BaseModel):
+    kind: UsageKind
+    calls: int
+    input_tokens: int
+    output_tokens: int
+    total_tokens: int
+
+    class Config:
+        from_attributes = True
+
+
 class UserUsageRead(BaseModel):
     total_tokens_used: int
+    by_kind: list[LLMUsageRead] = []
     
     class Config:
         from_attributes = True

@@ -3,7 +3,7 @@ from sqlmodel import Session, select
 from app.models.chat import Chat, MissionStatus
 from app.models.lorebook import Lorebook
 from app.models.message import Message, RoleEnum
-from app.schemas.chat_schema import ChatCreate, ChatUpdate
+from app.schemas.chat_schema import ChatCreate, ChatListRead, ChatRead, ChatUpdate
 from app.repositories import chat_repository, message_repository, scenario_repository
 from app.services import character_service, chat_cleanup, persona_service
 from app.services.account_access import ensure_generation_allowed
@@ -18,9 +18,15 @@ def get_chats(
     archived: bool = False,
     character_id: uuid.UUID | None = None,
     persona_id: uuid.UUID | None = None,
-) -> list[Chat]:
+) -> list[ChatListRead]:
     """Los chats del usuario, más recientes primero, filtrables por personaje y persona."""
-    return chat_repository.get_chats_by_user(session, user_id, page, archived, character_id, persona_id)
+    rows = chat_repository.get_chats_by_user(session, user_id, page, archived, character_id, persona_id)
+    return [
+        ChatListRead(
+            **ChatRead.model_validate(chat).model_dump(), character_name=name, character_avatar_url=avatar_url,
+        )
+        for chat, name, avatar_url in rows
+    ]
 
 def get_chat(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID) -> Chat:
     chat = chat_repository.get_chat_by_id(session, chat_id)
@@ -126,6 +132,8 @@ def update_chat(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, chat_i
         raise AppException(400, "OBJECTIVE_LOCKED", "El objetivo de una misión no se puede cambiar.")
     if "model" in update_data and update_data["model"] not in AVAILABLE_MODELS:
         raise AppException(400, "INVALID_MODEL", f"Modelo no soportado: '{update_data['model']}'. Usa GET /api/models para ver los disponibles.")
+    if "persona_id" in update_data and chat.scenario_id is not None:
+        raise AppException(400, "PERSONA_LOCKED", "La persona de una partida de misión no se puede cambiar.")
     if "persona_id" in update_data:
         # Debe ser una persona del propio usuario: si no, el chat quedaría sin poder generarse
         persona_service.get_persona(session, user_id, update_data["persona_id"])
@@ -135,9 +143,11 @@ def update_chat(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, chat_i
     return chat
 
 
-def archive_chat(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID) -> Chat:
+def archive_chat(
+    session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, *, archived: bool | None = None,
+) -> Chat:
     chat = get_chat(session, user_id, chat_id)
-    chat.is_archived = not chat.is_archived
+    chat.is_archived = not chat.is_archived if archived is None else archived
     chat_repository.update_chat(session, chat)
     return chat
 

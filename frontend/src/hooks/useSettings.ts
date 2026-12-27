@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { client } from "../lib/api/client";
-import type { UserSettingsRead, UserSettingsUpdate } from "../types/user";
+import type { UserSettingsRead, UserSettingsUpdate, UserUsageRead } from "../types/user";
 
 export const useSettings = () => {
   return useQuery<UserSettingsRead>({
@@ -26,7 +26,7 @@ export const useUpdateSettings = () => {
 };
 
 export const useUsage = () => {
-  return useQuery<{ total_tokens_used: number }>({
+  return useQuery<UserUsageRead>({
     queryKey: ["usage"],
     queryFn: async () => {
       const res = await client.get("/users/me/usage");

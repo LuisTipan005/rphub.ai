@@ -112,14 +112,12 @@ function CommentThread({
 function PostCard({
   post,
   character,
-  isOwner,
   onDeletePost,
   network
 }: {
   post: PostRead;
   character: CharacterRead;
-  isOwner: boolean;
-  onDeletePost: (id: string) => void;
+  onDeletePost: () => void;
   network: 'twitter' | 'instagram';
 }) {
   const [showComments, setShowComments] = useState(false);
@@ -127,34 +125,31 @@ function PostCard({
   const [commentText, setCommentText] = useState("");
 
   const { data: personas = [] } = usePersonas();
-  const activePersona = personas.find((p) => p.is_default) || personas[0];
-
-  const { items: chats } = useChats({
-    characterId: character.id, personaId: activePersona?.id, pageSize: 1, enabled: !!activePersona,
-  });
-  const currentChat = chats[0];
-
+  const commentAction = post.actions?.comment;
+  const likeAction = post.actions?.like ?? post.actions?.unlike;
+  const activePersona = personas.find(p => p.id === commentAction?.persona_id);
+  const defaultPersona = personas.find(p => p.is_default) ?? personas[0];
 
   const { data: comments = [], isLoading: commentsLoading } = usePostComments(
     showComments ? post.id : undefined
   );
   const addComment = useAddComment(post.id, character.id);
   const deleteComment = useDeleteComment(post.id, character.id);
-  const toggleLike = useToggleLike(post.id, character.id);
+  const toggleLike = useToggleLike(character.id);
   const charAvatarUrl = getImageUrl(character.avatar_url);
 
   const handleLike = () => {
-    toggleLike.mutate(post.user_has_liked);
+    if (likeAction) toggleLike.mutate(likeAction);
   };
 
   const handleComment = () => {
-    if (!commentText.trim() || !activePersona) return;
+    if (!commentText.trim() || !commentAction?.persona_id || !commentAction.chat_id) return;
     addComment.mutate(
-      { 
-        content: commentText.trim(), 
-        persona_id: activePersona.id,
-        chat_id: currentChat?.id || "00000000-0000-0000-0000-000000000000"
-      },
+      { action: commentAction, data: {
+        content: commentText.trim(),
+        persona_id: commentAction.persona_id,
+        chat_id: commentAction.chat_id,
+      } },
       {
         onSuccess: () => {
           setCommentText("");
@@ -190,7 +185,7 @@ function PostCard({
                 userComment={t.user}
                 botComment={t.bot}
                 character={character}
-                canDelete={t.user.persona_id === activePersona?.id}
+                canDelete={t.user.persona_id === defaultPersona?.id}
                 onDelete={(id) => deleteComment.mutate(id)}
               />
             ))
@@ -200,7 +195,7 @@ function PostCard({
         </div>
       )}
       {/* Inline comment input */}
-      {showInput && activePersona && (
+      {showInput && commentAction && activePersona && (
         <div className="mt-2 flex items-center gap-2 px-1">
           <div className="w-5 h-5 rounded-full bg-tile overflow-hidden shrink-0">
              {activePersona.avatar_url ? <img src={getImageUrl(activePersona.avatar_url)!} className="w-full h-full object-cover" alt="" /> : <span className="text-[9px] text-muted flex justify-center items-center h-full font-display">{activePersona.name.charAt(0)}</span>}
@@ -219,8 +214,8 @@ function PostCard({
   if (network === 'twitter') {
     return (
       <div className="p-3 border-b border-white/10 bg-black text-white hover:bg-white/[0.02] transition-colors relative group">
-        {isOwner && (
-          <button onClick={() => onDeletePost(post.id)} className="absolute top-3 right-3 text-muted hover:text-danger opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 size={12} /></button>
+        {post.actions?.delete && (
+          <button aria-label="Eliminar publicación" onClick={onDeletePost} className="absolute top-3 right-3 text-muted hover:text-danger opacity-0 group-hover:opacity-100 transition-opacity"><Trash2 size={12} /></button>
         )}
         <div className="flex gap-2.5">
           <div className="w-9 h-9 rounded-full overflow-hidden bg-tile shrink-0 border border-raised/50">
@@ -236,19 +231,19 @@ function PostCard({
             <p className="mt-1 text-xs leading-relaxed whitespace-pre-wrap text-foreground">{post.content}</p>
 
             <div className="flex items-center justify-between mt-2.5 text-muted max-w-[200px] pr-2">
-              <button onClick={() => { setShowComments(!showComments); setShowInput(true); }} className="flex items-center gap-1.5 hover:text-primary group/btn">
+              {(commentAction || post.comment_count > 0) && <button onClick={() => { setShowComments(!showComments); setShowInput(!!commentAction); }} aria-label={commentAction ? 'Comentar' : 'Ver comentarios'} className="flex items-center gap-1.5 hover:text-primary group/btn">
                 <div className="p-1.5 rounded-full group-hover/btn:bg-primary/10 transition-colors"><MessageCircle size={14} /></div>
                 <span className="text-[10px]">{post.comment_count > 0 ? post.comment_count : ''}</span>
-              </button>
+              </button>}
               <button className="flex items-center gap-1.5 hover:text-success group/btn">
                 <div className="p-1.5 rounded-full group-hover/btn:bg-success/10 transition-colors"><Hash size={14} /></div>
               </button>
-              <button onClick={handleLike} disabled={toggleLike.isPending} className={`flex items-center gap-1.5 group/btn transition-colors ${post.user_has_liked ? 'text-primary-hover' : 'hover:text-primary-hover'}`}>
+              {likeAction && <button aria-label={post.actions?.unlike ? "Quitar Me gusta" : "Me gusta"} onClick={handleLike} disabled={toggleLike.isPending} className={`flex items-center gap-1.5 group/btn transition-colors ${post.user_has_liked ? 'text-primary-hover' : 'hover:text-primary-hover'}`}>
                 <div className="p-1.5 rounded-full group-hover/btn:bg-primary-hover/10 transition-colors">
                   <Heart size={14} className={post.user_has_liked ? 'fill-current' : ''} />
                 </div>
                 <span className="text-[10px]">{post.like_count > 0 ? post.like_count : ''}</span>
-              </button>
+              </button>}
             </div>
             {renderComments()}
           </div>
@@ -270,7 +265,7 @@ function PostCard({
           <span className="font-semibold text-xs">{character.name}</span>
         </div>
         <div className="flex items-center gap-2">
-          {isOwner && <button onClick={() => onDeletePost(post.id)} className="text-muted hover:text-danger transition-colors"><Trash2 size={12} /></button>}
+          {post.actions?.delete && <button aria-label="Eliminar publicación" onClick={onDeletePost} className="text-muted hover:text-danger transition-colors"><Trash2 size={12} /></button>}
           <MoreHorizontal size={16} className="text-muted" />
         </div>
       </div>
@@ -288,12 +283,12 @@ function PostCard({
       <div className="px-3 pt-2.5 pb-1">
         <div className="flex items-center justify-between mb-1.5">
           <div className="flex items-center gap-3">
-            <button onClick={handleLike} disabled={toggleLike.isPending} className={`transition-transform active:scale-90 ${post.user_has_liked ? 'text-primary' : 'text-white'}`}>
+            {likeAction && <button aria-label={post.actions?.unlike ? "Quitar Me gusta" : "Me gusta"} onClick={handleLike} disabled={toggleLike.isPending} className={`transition-transform active:scale-90 ${post.user_has_liked ? 'text-primary' : 'text-white'}`}>
               <Heart size={20} className={post.user_has_liked ? 'fill-current' : ''} />
-            </button>
-            <button onClick={() => { setShowComments(!showComments); setShowInput(true); }} className="transition-transform active:scale-90">
+            </button>}
+            {(commentAction || post.comment_count > 0) && <button onClick={() => { setShowComments(!showComments); setShowInput(!!commentAction); }} aria-label={commentAction ? 'Comentar' : 'Ver comentarios'} className="transition-transform active:scale-90">
               <MessageCircle size={20} className={showComments ? 'fill-current' : ''} />
-            </button>
+            </button>}
             <Send size={20} className="transition-transform active:scale-90" />
           </div>
           <Bookmark size={20} />
@@ -322,9 +317,9 @@ interface CharacterDetailModalProps {
   character: CharacterRead;
   activePersona?: PersonaRead | null;
   onClose: () => void;
-  onStartChat: (characterId: string) => void;
+  onStartChat: (character: CharacterRead) => void;
   /** Chat normal nuevo. Las misiones se juegan desde la página de Misiones. */
-  onNewChat: (characterId: string) => void;
+  onNewChat: (character: CharacterRead) => void;
 }
 
 export function CharacterDetailModal({
@@ -411,8 +406,7 @@ export function CharacterDetailModal({
                       key={post.id}
                       post={post}
                       character={character}
-                      isOwner={isOwner}
-                      onDeletePost={(id) => deletePost.mutate(id)}
+                      onDeletePost={() => { if (post.actions?.delete) deletePost.mutate(post.actions.delete); }}
                       network={network}
                     />
                   ))
@@ -532,21 +526,21 @@ export function CharacterDetailModal({
 
             {/* Actions */}
             <div className="space-y-3 pt-4 border-t border-white/5">
-              <div className="space-y-2 pt-2">
+              {character.actions?.start_chat && <div className="space-y-2 pt-2">
                 <button
-                  onClick={() => { onClose(); onStartChat(character.id); }}
+                  onClick={() => { onClose(); onStartChat(character); }}
                   className="w-full py-2.5 px-4 rounded-[3px] font-body text-sm font-semibold bg-primary text-ink hover:bg-primary-hover active:scale-[0.98] transition-all duration-200"
                 >
                   Continuar Chat
                 </button>
                 <button
-                  onClick={() => { onClose(); onNewChat(character.id); }}
+                  onClick={() => { onClose(); onNewChat(character); }}
                   className="w-full py-2 px-4 rounded-[3px] font-body text-sm font-medium border border-white/10 text-foreground hover:bg-white/5 hover:border-white/20 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2"
                 >
                   <Plus size={14} />
                   Nueva Historia
                 </button>
-              </div>
+              </div>}
             </div>
           </div>
         </div>

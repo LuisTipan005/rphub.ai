@@ -25,15 +25,25 @@ class MissionRunStart(BaseModel):
     resumed: bool
 
 
+class MissionAction(BaseModel):
+    href: str
+    method: Literal["POST", "DELETE"]
+
+
 class MissionRunRead(BaseModel):
     """Una partida, con lo necesario para listarla sin más peticiones."""
     chat_id: uuid.UUID
     scenario_id: uuid.UUID
     scenario_name: str
     objective: Optional[str] = None
+    objective_completed: bool
     character_id: uuid.UUID
     character_name: str
     character_avatar_url: Optional[str] = None
     status: MissionStatusLiteral
     created_at: datetime
     completed_at: Optional[datetime] = None
+
+
+class MissionRunDetail(MissionRunRead):
+    actions: dict[Literal["mark_objective", "unmark_objective", "finish"], MissionAction]

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
-from typing import Optional, List
-from pydantic import BaseModel
+from typing import Literal, Optional, List
+from pydantic import BaseModel, Field
 
 from app.core.llm_models import DEFAULT_CHAT_MODEL
 from app.models.character import VisibilityEnum
@@ -13,7 +13,15 @@ class PostCreate(BaseModel):
     chat_id: uuid.UUID  # the active chat that provides context
 
 
+class PostAction(BaseModel):
+    href: str
+    method: Literal["POST", "DELETE"]
+    chat_id: uuid.UUID | None = None
+    persona_id: uuid.UUID | None = None
+
+
 class PostRead(BaseModel):
+    actions: dict[Literal["like", "unlike", "comment", "delete"], PostAction] = Field(default_factory=dict)
     id: uuid.UUID
     character_id: uuid.UUID
     post_type: str

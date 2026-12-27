@@ -148,3 +148,13 @@
     background: var(--color-edge-strong);
   }
 }
+
+[data-chat-mode="mission"] [data-message-bubble="assistant"] {
+  background-color: #101a16;
+  border-color: rgb(133 237 117 / 0.17);
+}
+
+[data-chat-mode="mission"] [data-message-bubble="user"] {
+  background-color: #1b211d;
+  border-color: rgb(255 255 255 / 0.11);
+}

@@ -56,12 +56,14 @@ def delete(session: Session, scenario: Scenario) -> None:
     session.delete(scenario)
     session.commit()
 
-def get_lorebooks(session: Session, scenario_id: uuid.UUID) -> List[Lorebook]:
+def get_lorebooks(session: Session, scenario_id: uuid.UUID, *, viewer_id: uuid.UUID | None = None) -> List[Lorebook]:
     statement = (
         select(Lorebook)
         .join(ScenarioLorebook, Lorebook.id == ScenarioLorebook.lorebook_id)
         .where(ScenarioLorebook.scenario_id == scenario_id)
     )
+    if viewer_id is not None:
+        statement = statement.where(visible_authors(session, viewer_id, Lorebook.user_id))
     return list(session.exec(statement).all())
 
 def link_lorebook(

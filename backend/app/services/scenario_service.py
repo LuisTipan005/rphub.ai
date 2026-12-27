@@ -80,8 +80,7 @@ def delete_scenario(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID
 
 def get_lorebooks(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID) -> List[Lorebook]:
     get_scenario(session, user_id, scenario_id) # Access check
-    return [book for book in scenario_repository.get_lorebooks(session, scenario_id)
-            if author_is_visible(session, user_id, book.user_id)]
+    return scenario_repository.get_lorebooks(session, scenario_id, viewer_id=user_id)
 
 def link_lorebook(session: Session, user_id: uuid.UUID, scenario_id: uuid.UUID, lorebook_id: uuid.UUID) -> None:
     scenario = get_scenario(session, user_id, scenario_id)
