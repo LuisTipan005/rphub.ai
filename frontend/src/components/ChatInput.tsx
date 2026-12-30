@@ -21,7 +21,7 @@ export function ChatInput({ onSend, isStreaming, ref, mission = false }: ChatInp
   useImperativeHandle(ref, () => ({ hasDraft: () => hasDraft, clear: () => setValue('') }), [hasDraft]);
 
   return (
-    <div className={'shrink-0 border-t px-3 pt-2.5 pb-3 sm:px-6 ' +
+    <div className={'chat-composer shrink-0 border-t px-3 pt-2.5 pb-3 sm:px-6 ' +
       (mission ? 'border-success/15 bg-[#101815]' : 'border-white/6 bg-base')}>
       <form
         aria-label="Enviar un mensaje"

@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
 import httpx
 from openai import APITimeoutError, OpenAI
 from pathlib import Path
@@ -17,12 +18,22 @@ class TokenUsage:
     input_tokens: int
     output_tokens: int
     total_tokens: int
+    model: str | None = None
+    generation_id: str | None = None
+    cost_usd: Decimal | None = None
 
     @classmethod
-    def from_provider(cls, usage) -> "TokenUsage | None":
+    def from_provider(cls, usage, *, model=None, generation_id=None) -> "TokenUsage":
         if usage is None:
-            return None
-        return cls(usage.prompt_tokens, usage.completion_tokens, usage.total_tokens)
+            return cls(0, 0, 0, model, generation_id)
+        raw_cost = getattr(usage, "cost", None)
+        try:
+            cost = Decimal(str(raw_cost)) if raw_cost is not None else None
+            if cost is not None and (not cost.is_finite() or cost < 0):
+                cost = None
+        except InvalidOperation:
+            cost = None
+        return cls(usage.prompt_tokens, usage.completion_tokens, usage.total_tokens, model, generation_id, cost)
 
 
 @dataclass(frozen=True)
@@ -86,7 +97,10 @@ def generate_character_response(
             **kwargs,
         )
         choice = response.choices[0]
-        return Completion(choice.message.content, choice.finish_reason, TokenUsage.from_provider(response.usage))
+        usage = TokenUsage.from_provider(
+            response.usage, model=getattr(response, "model", None), generation_id=getattr(response, "id", None),
+        )
+        return Completion(choice.message.content, choice.finish_reason, usage)
 
     try:
         return _call(model)
@@ -142,8 +156,20 @@ def generate_character_response_stream(
     start = time.monotonic()
     first_chunk_logged = False
     full_debug_text = []
+    effective_model = None
+    generation_id = None
+    reported_generation = False
     try:
         for chunk in response:
+            effective_model = getattr(chunk, "model", None) or effective_model
+            generation_id = getattr(chunk, "id", None) or generation_id
+            if getattr(chunk, "usage", None) is not None:
+                logger.info(f"[LLM] total stream time: {time.monotonic() - start:.2f}s, tokens={chunk.usage.total_tokens}")
+                reported_generation = True
+                yield ("", TokenUsage.from_provider(chunk.usage, model=effective_model, generation_id=generation_id))
+            elif not reported_generation and generation_id:
+                reported_generation = True
+                yield ("", TokenUsage.from_provider(None, model=effective_model, generation_id=generation_id))
             if len(chunk.choices) > 0 and chunk.choices[0].delta.content:
                 piece = chunk.choices[0].delta.content
                 full_debug_text.append(piece)
@@ -151,9 +177,6 @@ def generate_character_response_stream(
                     logger.info(f"[LLM] time to first chunk: {time.monotonic() - start:.2f}s")
                     first_chunk_logged = True
                 yield (piece, None)
-            if getattr(chunk, "usage", None) is not None:
-                logger.info(f"[LLM] total stream time: {time.monotonic() - start:.2f}s, tokens={chunk.usage.total_tokens}")
-                yield ("", TokenUsage.from_provider(chunk.usage))
     except _TIMEOUT_ERRORS as e:
         raise LLMTimeoutException() from e
     except Exception as e:

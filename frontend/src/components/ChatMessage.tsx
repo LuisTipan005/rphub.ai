@@ -18,11 +18,11 @@ export function ChatMessage({ name, avatar, isUser = false, isPinned = false, ac
   return (
     <article style={style}
       className={'flex items-start gap-2 sm:gap-3 ' + (isUser ? 'flex-row-reverse' : '')}>
-      <span className="mt-0.5">
+      <span className="chat-speaker-avatar mt-0.5">
         <ChatAvatar name={name} url={avatar} isUser={isUser} />
       </span>
       <div className={'flex min-w-0 max-w-[42rem] flex-col ' + (isUser ? 'items-end' : 'items-start')}>
-        <span className="mb-1.5 flex max-w-full items-center gap-1.5 break-words px-1 font-body text-sm font-semibold text-white">
+        <span className="chat-speaker-name mb-1.5 flex max-w-full items-center gap-1.5 break-words px-1 font-body text-sm font-semibold text-white">
           <span className="min-w-0">{name}</span>
           {isPinned && <span title="Fijado en memoria" className="shrink-0 text-muted">
             <Pin size={12} aria-hidden="true" />

@@ -27,6 +27,7 @@ def get_my_usage(current_user: User = Depends(get_current_user), session: Sessio
     return UserUsageRead(
         total_tokens_used=current_user.total_tokens_used,
         by_kind=user_repository.list_llm_usage(session, current_user.id),
+        billing=user_repository.get_billing_breakdown(session, current_user.id),
     )
 
 @router.patch("/me", response_model=UserRead)

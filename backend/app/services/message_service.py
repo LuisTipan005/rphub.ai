@@ -625,14 +625,14 @@ def _run_generation(job: GenerationJob, publish) -> None:
             chunks = generate_character_response_stream(job.model, job.system_prompt, job.history, job.temperature)
             try:
                 for chunk, reported_usage in chunks:
+                    if reported_usage is not None:
+                        usage = reported_usage
                     if time.monotonic() >= deadline:
                         raise AppException(504, "GENERATION_TIMEOUT", INTERRUPTED_GENERATION)
                     if chunk:
                         if not progress.append(chunk):
-                            return
+                            break
                         publish({"type": "chunk", "content": chunk})
-                    if reported_usage is not None:
-                        usage = reported_usage
             finally:
                 close_chunks = getattr(chunks, "close", None)
                 if close_chunks:
@@ -647,6 +647,8 @@ def _run_generation(job: GenerationJob, publish) -> None:
             with Session(engine) as session:
                 user_repository.record_llm_usage(session, job.user_id, "swipe" if job.is_swipe else "chat", usage)
                 session.commit()
+        if progress.stop.is_set():
+            return
         full_text = progress.snapshot() or error_message
         if not _update_generation(job.variant_id, content=full_text, status=status):
             return

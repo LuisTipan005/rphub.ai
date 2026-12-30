@@ -2673,6 +2673,31 @@ export interface components {
             /** Username */
             username?: string | null;
         };
+        /** LLMBillingRead */
+        LLMBillingRead: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "chat" | "swipe" | "summary" | "feed_post" | "feed_comment";
+            /** Model */
+            model: string | null;
+            /** Calls */
+            calls: number;
+            /** Priced Calls */
+            priced_calls: number;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * First Call At
+             * Format: date-time
+             */
+            first_call_at: string;
+        };
         /** LLMUsageRead */
         LLMUsageRead: {
             /**
@@ -2697,7 +2722,9 @@ export interface components {
              * By Kind
              * @default []
              */
-            by_kind: components["schemas"]["LLMUsageRead"][];
+            by_kind?: components["schemas"]["LLMUsageRead"][];
+            /** Billing */
+            billing?: components["schemas"]["LLMBillingRead"][];
         };
         /** ValidationError */
         ValidationError: {

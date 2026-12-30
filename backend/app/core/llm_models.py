@@ -71,6 +71,6 @@ def default_temperature(model_id: str) -> float:
 # Modelo con el que empiezan los chats, misiones, posts y comentarios (única fuente: el frontend no manda modelo
 # al crear un chat). También sustituye a un modelo que no esté en AVAILABLE_MODELS.
 DEFAULT_CHAT_MODEL = "deepseek/deepseek-chat"
-DEFAULT_SUMMARIZER_MODEL = "google/gemini-3.5-flash"
+DEFAULT_SUMMARIZER_MODEL = "deepseek/deepseek-chat"
 # Si el modelo falla con un error reintentable (502, 503, 429...), se repite la llamada con este.
 FALLBACK_MODEL = "meta-llama/llama-3.3-70b-instruct"

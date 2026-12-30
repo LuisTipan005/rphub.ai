@@ -272,25 +272,111 @@ const usageLabels = {
   feed_comment: 'Respuestas del feed',
 };
 
+const usageGroups = [
+  { label: 'Chat', kinds: ['chat'] },
+  { label: 'Resúmenes', kinds: ['summary'] },
+  { label: 'Otras llamadas', kinds: ['swipe', 'feed_post', 'feed_comment'] },
+];
+
+const usageNumber = new Intl.NumberFormat('es-EC');
+const usageMoney = new Intl.NumberFormat('es-EC', {
+  style: 'currency', currency: 'USD', currencyDisplay: 'code', maximumFractionDigits: 8,
+});
+
 function Advanced() {
   const usage = useUsage();
+  const billing = usage.data?.billing ?? [];
+  const chatTurns = billing.filter(item => item.kind === 'chat').reduce((sum, item) => sum + item.calls, 0);
+  const pricedCalls = billing.reduce((sum, item) => sum + item.priced_calls, 0);
+  const missingCosts = billing.reduce((sum, item) => sum + item.calls - item.priced_calls, 0);
+  const recordedCost = billing.reduce((sum, item) => sum + Number(item.cost_usd ?? 0), 0);
+  const firstCallAt = billing.reduce<string | undefined>(
+    (first, item) => !first || Date.parse(item.first_call_at) < Date.parse(first) ? item.first_call_at : first, undefined,
+  );
+
   return (
     <section className={box}>
-      <h3 className="font-semibold text-white">OpenRouter</h3>
-      <p className="text-sm text-muted">La opción de usar tu propia clave de API todavía no está disponible.</p>
-      <div className="flex justify-between gap-3 border-t border-white/10 pt-3 text-sm">
-        <span>Tokens usados</span>
-        <span>{usage.isError ? 'No disponible' : usage.data?.total_tokens_used.toLocaleString('es') ?? 'Cargando…'}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold text-white">Uso y gasto de OpenRouter</h3>
+        <button type="button" onClick={() => void usage.refetch()} disabled={usage.isFetching}
+          className={`${outline} text-xs`}>
+          {usage.isFetching ? 'Actualizando…' : 'Actualizar'}
+        </button>
       </div>
+      {usage.isError && <p role="alert" className="text-sm text-danger">No se pudieron actualizar las estadísticas.</p>}
+      <dl className="grid grid-cols-2 gap-2 text-sm">
+        <div className="rounded-lg border border-white/10 bg-panel p-3">
+          <dt className="text-muted">Tokens usados</dt>
+          <dd className="mt-1 font-semibold tabular-nums text-white">
+            {usage.data ? usageNumber.format(usage.data.total_tokens_used) : usage.isError ? 'No disponible' : 'Cargando…'}
+          </dd>
+        </div>
+        <div className="rounded-lg border border-white/10 bg-panel p-3">
+          <dt className="text-muted">Gasto registrado</dt>
+          <dd className="mt-1 break-words font-semibold tabular-nums text-white">{pricedCalls ? usageMoney.format(recordedCost) : '—'}</dd>
+        </div>
+      </dl>
+      {usage.data && !billing.length && (
+        <p className="text-sm text-muted">Tus tokens históricos están incluidos arriba. El desglose de costos comenzará con las próximas llamadas.</p>
+      )}
+      {!!billing.length && (
+        <div className="space-y-3 border-t border-white/10 pt-3">
+          <div>
+            <h4 className="text-sm font-semibold text-white">Costo por 100 turnos</h4>
+            <p className="mt-1 text-xs leading-relaxed text-muted">
+              {chatTurns ? `Proyección a partir de ${usageNumber.format(chatTurns)} llamadas de chat` : 'Disponible al registrar la primera llamada de chat'}
+              {firstCallAt && ` desde el ${new Date(firstCallAt).toLocaleDateString('es-EC')}`}.
+              {' '}Incluye todos los modelos usados en ese período.
+            </p>
+          </div>
+          <dl className="divide-y divide-white/10 rounded-lg border border-white/10 bg-panel text-sm">
+            {usageGroups.map(group => {
+              const items = billing.filter(item => group.kinds.includes(item.kind));
+              const known = items.reduce((sum, item) => sum + item.priced_calls, 0);
+              const calls = items.reduce((sum, item) => sum + item.calls, 0);
+              const cost = items.reduce((sum, item) => sum + Number(item.cost_usd ?? 0), 0);
+              return (
+                <div key={group.label} className="flex flex-wrap justify-between gap-x-4 gap-y-1 px-3 py-2.5">
+                  <dt>{group.label}</dt>
+                  <dd className="text-right tabular-nums">
+                    {chatTurns && (known || !calls) ? usageMoney.format(100 * cost / chatTurns) : '—'}
+                    {known < calls && <span className="ml-2 text-xs text-muted">{known ? 'Parcial' : 'Sin costo informado'}</span>}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+          {missingCosts > 0 && (
+            <p className="text-xs text-muted">OpenRouter no informó el costo de {usageNumber.format(missingCosts)} llamadas. Las cifras muestran los cargos disponibles.</p>
+          )}
+          <details className="rounded-lg border border-white/10 px-3 py-2 text-sm">
+            <summary className="cursor-pointer py-1 font-medium text-white">Desglose por modelo</summary>
+            <ul className="divide-y divide-white/10">
+              {billing.map(item => (
+                <li key={JSON.stringify([item.kind, item.model])} className="space-y-1 py-2">
+                  <p className="break-words text-white">{item.model ?? 'Modelo sin informar'} <span className="text-xs text-muted">· {usageLabels[item.kind]}</span></p>
+                  <p className="text-xs text-muted">
+                    {usageNumber.format(item.calls)} llamadas · {usageNumber.format(item.input_tokens)} tokens de entrada · {usageNumber.format(item.output_tokens)} de salida
+                  </p>
+                  <p className="text-xs text-muted">{item.cost_usd === null ? 'Costo sin informar' : usageMoney.format(Number(item.cost_usd))}</p>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      )}
       {!!usage.data?.by_kind?.length && (
-        <dl className="space-y-2 text-sm text-muted">
-          {usage.data.by_kind.map(item => (
-            <div key={item.kind} className="flex flex-wrap justify-between gap-x-3">
-              <dt>{usageLabels[item.kind]}</dt>
-              <dd>{item.input_tokens.toLocaleString('es')} de entrada · {item.output_tokens.toLocaleString('es')} de salida</dd>
-            </div>
-          ))}
-        </dl>
+        <details className="rounded-lg border border-white/10 px-3 py-2 text-sm">
+          <summary className="cursor-pointer py-1 font-medium text-white">Tokens por tipo de llamada</summary>
+          <dl className="space-y-2 py-2 text-xs text-muted">
+            {usage.data.by_kind.map(item => (
+              <div key={item.kind} className="flex flex-wrap justify-between gap-x-3">
+                <dt>{usageLabels[item.kind]}</dt>
+                <dd>{usageNumber.format(item.input_tokens)} de entrada · {usageNumber.format(item.output_tokens)} de salida</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       )}
     </section>
   );

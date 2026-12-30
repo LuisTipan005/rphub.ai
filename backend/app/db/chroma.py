@@ -2,6 +2,7 @@ import chromadb
 from chromadb.config import Settings
 from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
 from pathlib import Path
+from app.db.chroma_migrations import migrate_legacy_sequence_ids
 
 # Construimos la ruta absoluta hacia backend/chroma_data de forma segura
 # __file__ apunta a backend/app/db/chroma.py
@@ -9,6 +10,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 CHROMA_DATA_DIR = BASE_DIR / "chroma_data"
 
+migrate_legacy_sequence_ids(CHROMA_DATA_DIR / "chroma.sqlite3")
 chroma_client = chromadb.PersistentClient(
     path=str(CHROMA_DATA_DIR),
     settings=Settings(anonymized_telemetry=False)

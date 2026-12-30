@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from app.models.llm_usage import UsageKind
 
 class UserCreate(BaseModel):
@@ -62,9 +63,21 @@ class LLMUsageRead(BaseModel):
         from_attributes = True
 
 
+class LLMBillingRead(BaseModel):
+    kind: UsageKind
+    model: str | None
+    calls: int
+    priced_calls: int
+    cost_usd: Decimal | None
+    input_tokens: int
+    output_tokens: int
+    first_call_at: datetime
+
+
 class UserUsageRead(BaseModel):
     total_tokens_used: int
-    by_kind: list[LLMUsageRead] = []
+    by_kind: list[LLMUsageRead] = Field(default_factory=list)
+    billing: list[LLMBillingRead] = Field(default_factory=list)
     
     class Config:
         from_attributes = True

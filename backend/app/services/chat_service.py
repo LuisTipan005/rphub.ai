@@ -162,10 +162,15 @@ from app.schemas.chat_lorebook_schema import ChatLorebookCreate, ChatLorebookDet
 
 def link_lorebook(session: Session, user_id: uuid.UUID, chat_id: uuid.UUID, link_in: ChatLorebookCreate) -> ChatLorebook:
     chat = get_chat(session, user_id, chat_id)
-    
     from app.services.lorebook_service import get_usable_lorebook
-    lb = get_usable_lorebook(session, user_id, link_in.lorebook_id)
-    
+
+    get_usable_lorebook(session, user_id, link_in.lorebook_id)
+    # Serializa el alta en un mismo chat para evitar vínculos duplicados.
+    chat = chat_repository.get_chat_by_id(session, chat.id, for_update=True)
+    if not chat:
+        raise AppException(404, "CHAT_NOT_FOUND", "Chat no encontrado")
+    ensure_writable(chat)
+
     existing = chat_repository.get_chat_lorebook(session, chat_id, link_in.lorebook_id)
     if existing:
         raise AppException(400, "ALREADY_LINKED", "El Lorebook ya está vinculado a este chat")

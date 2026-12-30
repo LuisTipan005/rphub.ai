@@ -1,0 +1,142 @@
+.studio-chat {
+  --chat-canvas: var(--color-base);
+  --chat-surface: var(--color-surface);
+  --chat-line: var(--color-edge);
+  --chat-accent: var(--color-primary);
+  --chat-secondary: var(--color-muted);
+  background: var(--chat-canvas);
+}
+
+.studio-chat .studio-chat-header {
+  border-bottom: 1px solid var(--chat-line);
+  background: var(--color-panel);
+}
+
+.studio-chat-header button[aria-expanded] {
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+}
+
+.studio-chat-header button[aria-expanded="true"] {
+  color: var(--chat-accent);
+  border-color: rgb(227 255 80 / 35%);
+  background: rgb(227 255 80 / 10%);
+}
+
+.studio-chat .studio-chat-history {
+  background: radial-gradient(ellipse at top, var(--color-panel) 0%, var(--chat-canvas) 68%);
+}
+
+.studio-chat .chat-speaker-name {
+  color: var(--color-white);
+  font-size: .8rem;
+  letter-spacing: .02em;
+}
+
+.studio-chat .chat-speaker-avatar > * {
+  border-radius: 12px;
+}
+
+.studio-chat [data-message-bubble="assistant"] {
+  border-color: var(--chat-line);
+  border-inline-start: 2px solid var(--color-edge-strong);
+  background: var(--chat-surface);
+}
+
+.studio-chat [data-message-bubble="user"] {
+  border-color: rgb(255 255 255 / 12%);
+  background: var(--color-raised);
+}
+
+.studio-chat .chat-composer {
+  border-color: var(--chat-line);
+  background: var(--color-base);
+}
+
+.studio-chat .chat-composer > form {
+  max-inline-size: 50rem;
+  border-color: rgb(255 255 255 / 12%);
+  background: var(--chat-surface);
+}
+
+.studio-chat .chat-composer > form:focus-within {
+  border-color: var(--chat-accent);
+}
+
+.studio-chat .chat-composer button:not(:disabled) {
+  color: var(--color-ink);
+  background: var(--chat-accent);
+}
+
+.studio-chat .chat-composer p,
+.studio-chat #chat-settings .text-muted {
+  color: var(--chat-secondary);
+}
+
+.studio-chat #chat-settings {
+  border-color: var(--chat-line);
+  background: var(--color-panel);
+}
+
+.studio-chat #chat-settings h2 {
+  font-size: 1.375rem;
+}
+
+.studio-chat #chat-settings [role="group"] {
+  border-color: var(--chat-line);
+  background: var(--chat-canvas);
+}
+
+.studio-chat #chat-settings [role="group"] button {
+  min-block-size: 2.75rem;
+  flex-direction: column;
+  gap: .2rem;
+  font-size: .6875rem;
+}
+
+.studio-chat #chat-settings [role="group"] button[aria-pressed="true"] {
+  color: var(--color-primary-hover);
+  background: rgb(227 255 80 / 10%);
+}
+
+.studio-chat #chat-settings-content {
+  border-color: var(--chat-line);
+}
+
+.studio-chat #chat-settings-content :is(select, input:not([type="checkbox"], [type="range"]), textarea) {
+  min-block-size: 2.75rem;
+  border-color: var(--chat-line);
+  border-radius: .65rem;
+  background-color: var(--chat-canvas);
+}
+
+.studio-chat #chat-settings .studio-new-chat {
+  border-color: rgb(227 255 80 / 30%);
+  color: var(--color-primary-hover);
+  background: rgb(227 255 80 / 10%);
+}
+
+.studio-chat #chat-settings .studio-new-chat:hover {
+  background: rgb(227 255 80 / 15%);
+}
+
+.studio-chat #chat-temperature {
+  accent-color: var(--chat-accent);
+}
+
+@media (width < 768px) {
+  .studio-chat #chat-settings {
+    height: min(47dvh, 25rem);
+    border-radius: 1rem 1rem 0 0;
+  }
+}
+
+@media (width >= 768px) {
+  .studio-chat #chat-settings > header {
+    padding-block: 1.35rem 1rem;
+  }
+
+  .studio-chat [data-message-bubble] {
+    padding: .9rem 1.2rem;
+  }
+}

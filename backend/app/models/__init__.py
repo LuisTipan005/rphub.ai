@@ -1,5 +1,5 @@
 from .user import User
-from .llm_usage import LLMUsage
+from .llm_usage import LLMUsage, LLMUsageCall
 from .account_safety import ParentalControl, ProblemReport, SupportNotification, UserBlock
 from .user_settings import UserSettings
 from .session import UserSession
@@ -24,6 +24,7 @@ from .character_lorebook import CharacterLorebook
 __all__ = [
     "User",
     "LLMUsage",
+    "LLMUsageCall",
     "ParentalControl",
     "ProblemReport",
     "SupportNotification",

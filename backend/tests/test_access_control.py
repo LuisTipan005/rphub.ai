@@ -120,6 +120,48 @@ def test_own_private_lorebook_reaches_the_prompt(bob, make_chat, make_lorebook, 
     assert "La contraseña del castillo es 'grifo'." in fake_llm.system_prompts[-1]
 
 
+def test_community_character_uses_added_lorebooks_only_in_the_selected_chat(alice, bob, make_lorebook, fake_llm):
+    inherited = str(make_lorebook(alice, PUBLIC, "El faro abre al alba.", "faro"))
+    public = str(make_lorebook(alice, PUBLIC, "El puerto tiene tres muelles.", "puerto"))
+    own = str(make_lorebook(bob, PRIVATE, "El faro guarda un mapa privado.", "faro"))
+    character = alice.client.post("/api/characters/", json={
+        "name": "Farera", "visibility": "public", "lorebook_ids": [inherited],
+    })
+    assert character.status_code == 201, character.text
+    character_id = character.json()["id"]
+    persona = bob.client.post("/api/personas/", json={"name": "Viajero"}).json()
+
+    def create_chat():
+        response = bob.client.post("/api/chats/", json={
+            "character_id": character_id, "persona_id": persona["id"],
+        })
+        assert response.status_code == 201, response.text
+        return f"/api/chats/{response.json()['id']}"
+
+    chat = create_chat()
+    for lorebook_id in (own, public):
+        response = bob.client.post(f"{chat}/lorebooks", json={"lorebook_id": lorebook_id})
+        assert response.status_code == 201, response.text
+    duplicate = bob.client.post(f"{chat}/lorebooks", json={"lorebook_id": public})
+    assert duplicate.status_code == 400
+    links = bob.client.get(f"{chat}/lorebooks").json()
+    assert {link["lorebook_id"] for link in links if link["is_active"]} == {inherited, own, public}
+
+    other_chat = create_chat()
+    assert other_chat != chat
+    assert [link["lorebook_id"] for link in bob.client.get(f"{other_chat}/lorebooks").json()] == [inherited]
+    creator_links = alice.client.get(f"/api/characters/{character_id}/lorebooks").json()
+    assert [book["id"] for book in creator_links] == [inherited]
+
+    for target in (chat, other_chat):
+        response = bob.client.post(f"{target}/messages", json={"content": "Recorro el puerto y el faro."})
+        assert response.is_success
+        prompt = fake_llm.system_prompts[-1]
+        assert "El faro abre al alba." in prompt
+        assert ("El faro guarda un mapa privado." in prompt) == (target == chat)
+        assert ("El puerto tiene tres muelles." in prompt) == (target == chat)
+
+
 def test_create_chat_inherits_scenario_lorebook(alice, make_character, make_scenario, make_lorebook):
     character_id = make_character(alice)
     scenario_id = make_scenario(alice)

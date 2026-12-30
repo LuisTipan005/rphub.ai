@@ -145,11 +145,17 @@ def test_long_chat_respects_both_budgets_and_retries_truncated_summary(alice, ma
         seen.append((size, kwargs))
         if kwargs.get("stream"):
             return iter_stream()
-        return Data(choices=[Data(message=Data(content="Resumen nuevo."), finish_reason=next(finish_reasons))], usage=provider_usage)
+        finish = next(finish_reasons)
+        usage = Data(**vars(provider_usage), cost=0.000125 if finish == "length" else None)
+        return Data(
+            choices=[Data(message=Data(content="Resumen nuevo."), finish_reason=finish)],
+            usage=usage, model=kwargs["model"], id=f"gen-summary-{finish}",
+        )
 
     def iter_stream():
-        yield Data(choices=[Data(delta=Data(content="Respuesta guardada."))], usage=None)
-        yield Data(choices=[], usage=provider_usage)
+        yield Data(choices=[Data(delta=Data(content="Respuesta guardada."))], usage=None,
+                   model="meta-llama/llama-3.3-70b-instruct", id="gen-chat")
+        yield Data(choices=[], usage=Data(**vars(provider_usage), cost=0))
 
     monkeypatch.setattr(llm_client.client.chat.completions, "create", provider)
     monkeypatch.setattr(message_service, "generate_character_response_stream", llm_client.generate_character_response_stream)
@@ -195,6 +201,13 @@ def test_long_chat_respects_both_budgets_and_retries_truncated_summary(alice, ma
         {"kind": "chat", "calls": 1, "input_tokens": 90, "output_tokens": 10, "total_tokens": 100},
         {"kind": "summary", "calls": 2, "input_tokens": 180, "output_tokens": 20, "total_tokens": 200},
     ]
+    chat_billing, summary_billing = usage["billing"]
+    assert chat_billing["model"] == "meta-llama/llama-3.3-70b-instruct"
+    assert chat_billing["calls"] == chat_billing["priced_calls"] == 1
+    assert float(chat_billing["cost_usd"]) == 0
+    assert summary_billing["model"] == "deepseek/deepseek-chat"
+    assert (summary_billing["calls"], summary_billing["priced_calls"]) == (2, 1)
+    assert float(summary_billing["cost_usd"]) == 0.000125
 
 
 def test_long_individual_message_is_covered_only_after_all_segments(alice, make_chat, session, monkeypatch):

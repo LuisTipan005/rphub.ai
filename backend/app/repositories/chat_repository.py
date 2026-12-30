@@ -12,8 +12,8 @@ def create_chat(session: Session, chat: Chat) -> Chat:
     session.refresh(chat)
     return chat
 
-def get_chat_by_id(session: Session, chat_id: uuid.UUID) -> Chat | None:
-    return session.get(Chat, chat_id)
+def get_chat_by_id(session: Session, chat_id: uuid.UUID, *, for_update: bool = False) -> Chat | None:
+    return session.get(Chat, chat_id, with_for_update=for_update)
 
 def get_chats_by_user(
     session: Session,

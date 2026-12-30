@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { BookOpen, Brain, History, SlidersHorizontal, X } from 'lucide-react';
+import { BookOpen, Brain, History, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { client } from '../lib/api/client';
 import type { components } from '../types/api';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { useLorebooks } from '../hooks/useLorebooks';
+import { lorebookImageUrl } from '../lib/lorebookImageUrl';
+import { useAuthStore } from '../store/authStore';
+import { LoadMoreButton } from './LoadMoreButton';
 
 const sections = [
   { id: 'session', label: 'Sesión', Icon: SlidersHorizontal },
@@ -58,8 +63,12 @@ export function ChatSettingsPanel({ onClose, children, title = 'Ajustes del chat
   );
 }
 
-export function ChatLorebooks({ chatId, readOnly }: { chatId: string; readOnly: boolean }) {
+export function ChatLorebooks({ chatId, readOnly, allowAdd = false }: { chatId: string; readOnly: boolean; allowAdd?: boolean }) {
   const queryClient = useQueryClient();
+  const userId = useAuthStore(state => state.user?.id);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const query = useDebouncedValue(search.trim());
   const key = ['chats', chatId, 'lorebooks'];
   const links = useQuery({
     queryKey: key,
@@ -70,6 +79,14 @@ export function ChatLorebooks({ chatId, readOnly }: { chatId: string; readOnly: 
       client.patch(`/chats/${chatId}/lorebooks/${id}`, { is_active: active }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
   });
+  const catalog = useLorebooks({ includePublic: true, q: query, enabled: allowAdd && !readOnly && pickerOpen, pageSize: 15 });
+  const add = useMutation({
+    mutationFn: (id: string) => client.post(`/chats/${chatId}/lorebooks`, { lorebook_id: id }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key, exact: true }),
+  });
+  const linkedIds = new Set(links.data?.map(link => link.lorebook_id));
+  const busy = add.isPending || toggle.isPending;
+  const searching = catalog.isLoading || query !== search.trim();
 
   return (
     <section aria-labelledby="chat-lorebooks-title" className="space-y-3">
@@ -86,13 +103,58 @@ export function ChatLorebooks({ chatId, readOnly }: { chatId: string; readOnly: 
             {link.lorebook_name ? (
               <label className="flex items-center justify-between gap-3 text-sm text-foreground">
                 <span className="min-w-0 [overflow-wrap:anywhere]">{link.lorebook_name}</span>
-                <input type="checkbox" checked={link.is_active} disabled={readOnly || toggle.isPending} className="size-4 shrink-0 accent-primary"
+                <input type="checkbox" checked={link.is_active} disabled={readOnly || busy} className="size-4 shrink-0 accent-primary"
                   onChange={event => toggle.mutate({ id: link.lorebook_id, active: event.target.checked })} />
               </label>
             ) : <span className="text-sm text-muted">Lorebook no disponible</span>}
           </li>
         ))}
       </ul>}
+      {allowAdd && !readOnly && links.isSuccess && (
+        <details className="rounded-xl border border-white/10 bg-panel p-3" onToggle={event => setPickerOpen(event.currentTarget.open)}>
+          <summary className="cursor-pointer text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-primary">
+            Añadir a este chat
+          </summary>
+          {pickerOpen && <div className="mt-3 space-y-2">
+            <p className="text-xs text-muted">El lorebook se usará solo en esta conversación.</p>
+            <input type="search" aria-label="Buscar lorebooks" placeholder="Buscar por nombre" maxLength={100}
+              value={search} onChange={event => setSearch(event.target.value)}
+              className="w-full rounded-lg border border-white/10 bg-base px-3 py-2 text-sm text-white focus-visible:outline-2 focus-visible:outline-primary" />
+            {add.isError && <p role="alert" className="text-sm text-danger">No se pudo añadir el lorebook. Actualiza el panel si ya lo vinculaste.</p>}
+            {searching ? (
+              <p role="status" className="text-sm text-muted">Buscando lorebooks…</p>
+            ) : catalog.isError ? (
+              <p role="alert" className="text-sm text-danger">No se pudo cargar el catálogo de lorebooks.</p>
+            ) : catalog.items.length === 0 ? (
+              <p className="text-sm text-muted">No se encontraron lorebooks.</p>
+            ) : (
+              <ul aria-label="Lorebooks disponibles" className="max-h-60 space-y-1 overflow-y-auto overscroll-contain">
+                {catalog.items.map(book => {
+                  const linked = linkedIds.has(book.id);
+                  const cover = lorebookImageUrl(book.image_url);
+                  return (
+                    <li key={book.id}>
+                      <button type="button" disabled={linked || busy} onClick={() => add.mutate(book.id)}
+                        aria-label={linked ? `${book.name}, ya añadido` : `Añadir ${book.name}`}
+                        className="flex min-h-12 w-full items-center gap-2 rounded-lg p-1.5 text-left text-white hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60">
+                        <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-md bg-tile text-muted">
+                          {cover ? <img src={cover} alt="" loading="lazy" className="size-full object-cover" /> : <BookOpen size={15} aria-hidden="true" />}
+                        </span>
+                        <span className="min-w-0 flex-1 break-words text-sm">
+                          {book.name}
+                          <span className="block text-xs text-muted">{book.user_id === userId ? 'Propio' : 'Público'}</span>
+                        </span>
+                        {linked ? <span className="text-xs text-muted">Añadido</span> : <Plus size={16} aria-hidden="true" />}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {!searching && <LoadMoreButton hasMore={catalog.hasMore} isLoading={catalog.isLoadingMore} onClick={catalog.loadMore} />}
+          </div>}
+        </details>
+      )}
     </section>
   );
 }

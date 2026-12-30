@@ -26,6 +26,7 @@ import { StreamingMessageBubble } from '../components/StreamingMessageBubble';
 import type { MemoryRead } from '../types/memory';
 import { ArrowDown, Settings, X, Plus, Archive, MessageSquarePlus, AlertCircle, LoaderCircle, MessageCircle } from 'lucide-react';
 import { Edit2, Star, Trash2 } from 'lucide-react';
+import './chat-studio.css';
 
 const MESSAGE_PAGE_SIZE = 50;
 const HISTORY_TOP_THRESHOLD = 24;
@@ -395,7 +396,7 @@ export function ChatSession({ chatId, variant }: { chatId: string; variant: 'cha
 
   return (<>
     {!positioned && <ChatOpening mission={isMission} />}
-    <div inert={!positioned} className={`relative flex h-full min-h-0 min-w-0 flex-col md:flex-row ${positioned ? '' : 'invisible'}`}>
+    <div inert={!positioned} className={`relative flex h-full min-h-0 min-w-0 flex-col md:flex-row ${isMission ? '' : 'studio-chat'} ${positioned ? '' : 'invisible'}`}>
       <div data-chat-mode={isMission ? 'mission' : undefined} className={'flex min-h-0 min-w-0 flex-1 flex-col ' +
         (isMission ? 'bg-[#0b100e]' : '')}>
         {isMission ? (
@@ -418,11 +419,11 @@ export function ChatSession({ chatId, variant }: { chatId: string; variant: 'cha
             settingsButton={settingsButton}
           />
         ) : (
-          <header className="z-20 shrink-0 border-b border-white/8 bg-panel px-3 py-2.5 sm:px-6">
-            <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
+          <header className="studio-chat-header z-20 shrink-0 px-3 py-3 sm:px-6 sm:py-4">
+            <div className="mx-auto flex max-w-[50rem] items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 <ChatAvatar name={character?.name || 'Chat'} url={character?.avatar_url ?? undefined} />
-                <h1 className="truncate font-display text-lg font-semibold text-white sm:text-xl">
+                <h1 className="truncate font-display text-xl font-semibold text-white sm:text-[1.75rem]">
                   {character?.name || 'Chat'}
                 </h1>
               </div>
@@ -438,7 +439,7 @@ export function ChatSession({ chatId, variant }: { chatId: string; variant: 'cha
           role="region"
           aria-label="Historial del chat"
           tabIndex={0}
-          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain py-4 [overflow-anchor:none] sm:py-6"
+          className="studio-chat-history min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain py-4 [overflow-anchor:none] sm:py-6"
         >
           {historyStatus !== 'idle' && (
             <div className="pointer-events-none sticky top-1 z-10 flex h-0 items-start justify-center">
@@ -564,7 +565,7 @@ export function ChatSession({ chatId, variant }: { chatId: string; variant: 'cha
             {!isMission && (
               <div className="space-y-2">
                 <button type="button" onClick={startNewChat} disabled={newChat.isPending}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3 text-sm font-semibold text-primary-hover hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
+                  className="studio-new-chat inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3 text-sm font-semibold text-primary-hover hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
                   <MessageSquarePlus size={17} aria-hidden="true" />
                   {newChat.isPending ? 'Abriendo chat…' : 'Nuevo chat'}
                 </button>
@@ -701,7 +702,7 @@ export function ChatSession({ chatId, variant }: { chatId: string; variant: 'cha
             </div>
             )}
           </>,
-          lorebooks: !isMission && <ChatLorebooks chatId={chatId} readOnly={false} />,
+          lorebooks: !isMission && <ChatLorebooks chatId={chatId} readOnly={false} allowAdd />,
           context: <>
             {isMission && <>
               <ChatLorebooks chatId={chatId} readOnly={isMissionCompleted} />
